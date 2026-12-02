@@ -1,19 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_sizes.dart';
-import '../../../../core/constants/app_text_styles.dart';
 import '../../../../core/errors/failures.dart';
+import '../../../../core/router/app_router.dart';
 import '../../../auth/presentation/providers/auth_state_provider.dart';
 import '../../../progress/presentation/providers/progress_providers.dart';
+import '../../domain/entities/exam_subject_entity.dart';
+import '../../domain/entities/mock_exam_entity.dart';
+import '../providers/exam_hub_providers.dart';
 import '../providers/exam_providers.dart';
-import '../providers/mock_exam_catalog_provider.dart';
 import '../widgets/exam_empty_state.dart';
-import '../widgets/mock_exam_card.dart';
-import '../widgets/mock_exam_catalog_skeleton.dart';
+import '../widgets/exam_hub_widgets.dart';
+import '../widgets/exam_launcher.dart';
 
-/// Refined Obsidian & Soft Emerald Exam Catalog Screen.
+/// The exam hub: pick a subject, then practise it chapter by chapter or with
+/// full mock exams. Search finds any exam by name, subject or chapter, and an
+/// unfinished attempt is one tap away at the top.
 class MockExamCatalogScreen extends ConsumerStatefulWidget {
   const MockExamCatalogScreen({super.key});
 
@@ -23,87 +28,58 @@ class MockExamCatalogScreen extends ConsumerStatefulWidget {
 }
 
 class _MockExamCatalogScreenState extends ConsumerState<MockExamCatalogScreen> {
-  late final TextEditingController _searchController;
-  late final ScrollController _scrollController;
-
-  @override
-  void initState() {
-    super.initState();
-    _searchController = TextEditingController();
-    _scrollController = ScrollController()..addListener(_onScroll);
-  }
+  final _searchController = TextEditingController();
+  String _query = '';
 
   @override
   void dispose() {
-    _scrollController
-      ..removeListener(_onScroll)
-      ..dispose();
     _searchController.dispose();
     super.dispose();
   }
 
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
-    final position = _scrollController.position;
-    if (position.pixels >= position.maxScrollExtent - 360) {
-      ref.read(mockExamCatalogProvider.notifier).loadMore();
-    }
+  Future<void> _refresh() async {
+    ref
+      ..invalidate(myAllExamAttemptsProvider)
+      ..invalidate(studentPointsProvider)
+      ..invalidate(allHubExamsProvider);
+    await ref
+        .refresh(examSubjectsProvider.future)
+        .catchError((_) => const <ExamSubjectEntity>[]);
   }
 
   @override
   Widget build(BuildContext context) {
-    final examsAsync = ref.watch(mockExamCatalogProvider);
-
-    ref.listen(mockExamCatalogProvider, (_, next) {
-      final query = next.valueOrNull?.searchQuery ?? '';
-      if (_searchController.text != query) {
-        _searchController.value = TextEditingValue(
-          text: query,
-          selection: TextSelection.collapsed(offset: query.length),
-        );
-      }
-    });
+    final searching = _query.trim().isNotEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.bgPrimary,
       body: SafeArea(
-        child: examsAsync.when(
-          loading: () {
-            final previous = examsAsync.valueOrNull;
-            if (previous != null && previous.exams.isNotEmpty) {
-              return _CatalogContent(
-                controller: _scrollController,
-                searchController: _searchController,
-                state: previous,
-              );
-            }
-            return const Column(
-              children: [
-                _CatalogHeader(),
-                Expanded(child: MockExamCatalogSkeleton()),
-              ],
-            );
-          },
-          error: (error, _) => Column(
-            children: [
-              const _CatalogHeader(),
-              Expanded(
-                child: ExamEmptyState(
-                  icon: Icons.wifi_off_rounded,
-                  title: 'Could not load mock exams',
-                  body: error is Failure
-                      ? error.message
-                      : 'Check your connection and try again.',
-                  buttonLabel: 'Retry',
-                  onPressed: () => ref.invalidate(mockExamCatalogProvider),
+        child: RefreshIndicator(
+          color: AppColors.brandEmerald,
+          backgroundColor: AppColors.bgSecondary,
+          onRefresh: _refresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              const SliverToBoxAdapter(child: _HubTopBar()),
+              SliverToBoxAdapter(
+                child: _SearchField(
+                  controller: _searchController,
+                  onChanged: (v) => setState(() => _query = v),
+                  onClear: () {
+                    _searchController.clear();
+                    setState(() => _query = '');
+                  },
                 ),
               ),
+              if (searching)
+                _SearchResults(query: _query)
+              else ...[
+                const _ContinueSliver(),
+                const _SubjectGridSliver(),
+              ],
+              const SliverToBoxAdapter(child: SizedBox(height: AppSizes.xl)),
             ],
-          ),
-          data: (state) => _CatalogContent(
-            controller: _scrollController,
-            searchController: _searchController,
-            state: state,
           ),
         ),
       ),
@@ -111,266 +87,67 @@ class _MockExamCatalogScreenState extends ConsumerState<MockExamCatalogScreen> {
   }
 }
 
-class _CatalogContent extends ConsumerWidget {
-  const _CatalogContent({
-    required this.controller,
-    required this.searchController,
-    required this.state,
-  });
-
-  final ScrollController controller;
-  final TextEditingController searchController;
-  final MockExamCatalogState state;
+class _HubTopBar extends ConsumerWidget {
+  const _HubTopBar();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return RefreshIndicator(
-      color: AppColors.brandEmerald,
-      backgroundColor: AppColors.bgSecondary,
-      onRefresh: () async {
-        ref.invalidate(myAllExamAttemptsProvider);
-        ref.invalidate(studentPointsProvider);
-        await ref.read(mockExamCatalogProvider.notifier).refresh();
-      },
-      child: CustomScrollView(
-        controller: controller,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          // 1. Top Header Row + Greeting + Circular Category Badges
-          const SliverToBoxAdapter(
-            child: _CatalogHeader(),
-          ),
-
-          // 2. 2-Column Grid of Vibrant Gradient Exam Cards
-          if (state.filteredExams.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: ExamEmptyState(
-                icon: Icons.search_off_rounded,
-                title: 'No mock exams found',
-                body: 'Try another subject or search term.',
-                buttonLabel: state.hasActiveFilters ? 'Clear filters' : null,
-                onPressed: state.hasActiveFilters
-                    ? () => ref
-                        .read(mockExamCatalogProvider.notifier)
-                        .clearFilters()
-                    : null,
-              ),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSizes.screenPaddingH,
-                0,
-                AppSizes.screenPaddingH,
-                AppSizes.md,
-              ),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 0.72,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final exam = state.filteredExams[index];
-                    return MockExamCard(exam: exam, cardIndex: index);
-                  },
-                  childCount: state.filteredExams.length,
-                ),
-              ),
-            ),
-          SliverToBoxAdapter(child: _LoadMoreFooter(state: state)),
-        ],
-      ),
-    );
-  }
-}
-
-/// Top Header Row (Logo + Dynamic Points Badge) + Clean Circular Subject Badges
-class _CatalogHeader extends ConsumerWidget {
-  const _CatalogHeader();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final catalogState = ref.watch(mockExamCatalogProvider).valueOrNull;
-    final currentSubject = catalogState?.selectedSubject;
-    final authState = ref.watch(authStateProvider).valueOrNull;
-    final isAuthenticated = authState?.isAuthenticated ?? false;
-    final pointsAsync = ref.watch(studentPointsProvider);
-
-    final String pointsText;
-    if (!isAuthenticated) {
-      pointsText = '0 pts';
-    } else {
-      pointsText = pointsAsync.when(
-        data: (pts) => '${_formatPoints(pts.totalPoints)} pts',
-        loading: () => '... pts',
-        error: (_, __) => '0 pts',
-      );
-    }
-
-    final categories = <(IconData, String, String?)>[
-      (Icons.grid_view_rounded, 'All', null),
-      (Icons.calculate_outlined, 'Math', 'Mathematics'),
-      (Icons.science_outlined, 'Physics', 'Physics'),
-      (Icons.biotech_outlined, 'Chemistry', 'Chemistry'),
-      (Icons.eco_outlined, 'Biology', 'Biology'),
-      (Icons.menu_book_outlined, 'English', 'English'),
-      (Icons.history_edu_outlined, 'History', 'History'),
-      (Icons.public_outlined, 'Geography', 'Geography'),
-      (Icons.trending_up_rounded, 'Economics', 'Economics'),
-    ];
+    final isAuthenticated =
+        ref.watch(authStateProvider).valueOrNull?.isAuthenticated ?? false;
+    final pointsText = !isAuthenticated
+        ? '0 pts'
+        : ref.watch(studentPointsProvider).when(
+              data: (pts) => '${_formatPoints(pts.totalPoints)} pts',
+              loading: () => '... pts',
+              error: (_, __) => '0 pts',
+            );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        0,
+        AppSizes.screenPaddingH,
         AppSizes.sm,
-        0,
-        AppSizes.xs,
+        AppSizes.screenPaddingH,
+        AppSizes.md,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          // Top Bar: App Branding + Points / Score Pill
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSizes.screenPaddingH,
+          const Icon(Icons.school_rounded,
+              color: AppColors.brandEmerald, size: 22),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'Mirkuz Exam Hub',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                color: AppColors.textPrimary,
+                letterSpacing: -0.4,
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.bgSecondary,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.borderStrong),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.school_rounded,
-                      color: AppColors.brandEmerald,
-                      size: 22,
-                    ),
-                    SizedBox(width: 8),
-                    Text(
-                      'Mirkuz Exam Hub',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.textPrimary,
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                  ],
-                ),
-
-                // Dynamic Points / Score Pill Badge
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgSecondary,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.borderStrong),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.stars_rounded, color: AppColors.brandAmber, size: 16),
-                      const SizedBox(width: 5),
-                      Text(
-                        pointsText,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
+                const Icon(Icons.stars_rounded,
+                    color: AppColors.brandAmber, size: 16),
+                const SizedBox(width: 5),
+                Text(
+                  pointsText,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
-
-          // Horizontal Scrollable Row of Outlined Circular Subject Icon Badges
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSizes.screenPaddingH,
-            ),
-            child: Row(
-              children: List.generate(categories.length, (idx) {
-                final cat = categories[idx];
-                final isSelected = (cat.$3 == null && currentSubject == null) ||
-                    (cat.$3 != null && cat.$3 == currentSubject);
-
-                return Padding(
-                  padding: EdgeInsets.only(
-                    right: idx == categories.length - 1 ? 0 : 12,
-                  ),
-                  child: GestureDetector(
-                    onTap: () {
-                      ref
-                          .read(mockExamCatalogProvider.notifier)
-                          .setSubject(cat.$3);
-                    },
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          width: 48,
-                          height: 48,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? AppColors.brandEmerald.withAlpha(35)
-                                : AppColors.bgSecondary,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: isSelected
-                                  ? AppColors.brandEmerald
-                                  : AppColors.borderStrong,
-                              width: isSelected ? 2.0 : 1.2,
-                            ),
-                            boxShadow: isSelected
-                                ? [
-                                    BoxShadow(
-                                      color:
-                                          AppColors.brandEmerald.withAlpha(60),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Icon(
-                            cat.$1,
-                            size: 22,
-                            color: isSelected
-                                ? AppColors.brandEmerald
-                                : AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          cat.$2,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: isSelected
-                                ? FontWeight.bold
-                                : FontWeight.w500,
-                            color: isSelected
-                                ? AppColors.brandEmerald
-                                : AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            ),
-          ),
-          const SizedBox(height: 14),
         ],
       ),
     );
@@ -382,41 +159,290 @@ String _formatPoints(double value) {
   return value.toStringAsFixed(1);
 }
 
-class _LoadMoreFooter extends StatelessWidget {
-  const _LoadMoreFooter({required this.state});
+class _SearchField extends StatelessWidget {
+  const _SearchField({
+    required this.controller,
+    required this.onChanged,
+    required this.onClear,
+  });
 
-  final MockExamCatalogState state;
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
-    if (state.isLoadingMore) {
-      return const Padding(
-        padding: EdgeInsets.only(bottom: AppSizes.lg),
-        child: Center(
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: AppColors.brandEmerald,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSizes.screenPaddingH,
+        0,
+        AppSizes.screenPaddingH,
+        AppSizes.md,
+      ),
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (_, value, __) => TextField(
+          controller: controller,
+          onChanged: onChanged,
+          textInputAction: TextInputAction.search,
+          style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
+          decoration: InputDecoration(
+            hintText: 'Search exams, subjects or chapters',
+            hintStyle:
+                const TextStyle(color: AppColors.textMuted, fontSize: 14),
+            prefixIcon:
+                const Icon(Icons.search_rounded, color: AppColors.textMuted),
+            suffixIcon: value.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.close_rounded,
+                        color: AppColors.textMuted),
+                    onPressed: onClear,
+                  ),
+            filled: true,
+            fillColor: AppColors.bgSecondary,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+              borderSide: const BorderSide(color: AppColors.borderStrong),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+              borderSide: const BorderSide(color: AppColors.borderStrong),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+              borderSide: const BorderSide(color: AppColors.borderFocused),
+            ),
           ),
         ),
-      );
-    }
-
-    if (state.loadMoreError != null) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSizes.screenPaddingH,
-          0,
-          AppSizes.screenPaddingH,
-          AppSizes.lg,
-        ),
-        child: Text(
-          state.loadMoreError!.message,
-          textAlign: TextAlign.center,
-          style: AppTextStyles.bodySmall.copyWith(color: AppColors.error),
-        ),
-      );
-    }
-
-    return const SizedBox(height: AppSizes.md);
+      ),
+    );
   }
+}
+
+class _ContinueSliver extends ConsumerWidget {
+  const _ContinueSliver();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pending = ref.watch(continueExamProvider).valueOrNull;
+    if (pending == null) return const SliverToBoxAdapter();
+    final exam = pending.$1;
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSizes.screenPaddingH,
+        0,
+        AppSizes.screenPaddingH,
+        AppSizes.lg,
+      ),
+      sliver: SliverToBoxAdapter(
+        // Starting an exam with an open attempt resumes that attempt.
+        child: ContinueExamCard(
+          exam: exam,
+          onTap: () => startExamNow(context, ref, exam),
+        ),
+      ),
+    );
+  }
+}
+
+class _SubjectGridSliver extends ConsumerWidget {
+  const _SubjectGridSliver();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final subjectsAsync = ref.watch(examSubjectsProvider);
+
+    return subjectsAsync.when(
+      loading: () => const _SubjectGridSkeleton(),
+      error: (error, _) => SliverFillRemaining(
+        hasScrollBody: false,
+        child: ExamEmptyState(
+          icon: Icons.wifi_off_rounded,
+          title: 'Could not load exams',
+          body: error is Failure
+              ? error.message
+              : 'Check your connection and try again.',
+          buttonLabel: 'Retry',
+          onPressed: () => ref.invalidate(examSubjectsProvider),
+        ),
+      ),
+      data: (subjects) {
+        if (subjects.isEmpty) {
+          return const SliverFillRemaining(
+            hasScrollBody: false,
+            child: ExamEmptyState(
+              icon: Icons.inbox_outlined,
+              title: 'No exams yet',
+              body: 'New mock exams and chapter exams will show up here.',
+            ),
+          );
+        }
+        return SliverMainAxisGroup(
+          slivers: [
+            const SliverToBoxAdapter(child: _SectionLabel('Subjects')),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSizes.screenPaddingH,
+              ),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  mainAxisExtent: 150,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, i) => SubjectTile(
+                    subject: subjects[i],
+                    onTap: () => context.push(
+                      AppRoutes.subjectExamsPath(subjects[i].subject),
+                    ),
+                  ),
+                  childCount: subjects.length,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSizes.screenPaddingH,
+        0,
+        AppSizes.screenPaddingH,
+        AppSizes.sm,
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textMuted,
+          letterSpacing: 0.2,
+        ),
+      ),
+    );
+  }
+}
+
+class _SubjectGridSkeleton extends StatelessWidget {
+  const _SubjectGridSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSizes.screenPaddingH),
+      sliver: SliverGrid(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          mainAxisExtent: 150,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (_, __) => Container(
+            decoration: BoxDecoration(
+              color: AppColors.bgSecondary,
+              borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+              border: Border.all(color: AppColors.border),
+            ),
+          ),
+          childCount: 6,
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchResults extends ConsumerWidget {
+  const _SearchResults({required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final examsAsync = ref.watch(allHubExamsProvider);
+    final progress = ref.watch(examProgressByIdProvider);
+
+    return examsAsync.when(
+      loading: () => const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.all(AppSizes.xl),
+          child: Center(
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.brandEmerald,
+            ),
+          ),
+        ),
+      ),
+      error: (error, _) => SliverFillRemaining(
+        hasScrollBody: false,
+        child: ExamEmptyState(
+          icon: Icons.wifi_off_rounded,
+          title: 'Search is unavailable',
+          body: error is Failure ? error.message : 'Check your connection.',
+          buttonLabel: 'Retry',
+          onPressed: () => ref.invalidate(allHubExamsProvider),
+        ),
+      ),
+      data: (exams) {
+        final hits = searchExams(exams, query);
+        if (hits.isEmpty) {
+          return const SliverFillRemaining(
+            hasScrollBody: false,
+            child: ExamEmptyState(
+              icon: Icons.search_off_rounded,
+              title: 'No matching exams',
+              body: 'Try a subject name, a chapter, or part of an exam title.',
+            ),
+          );
+        }
+        return SliverPadding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.screenPaddingH,
+          ),
+          sliver: SliverList.separated(
+            itemCount: hits.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, i) => ExamListTile(
+              exam: hits[i],
+              progress: progress[hits[i].id],
+              showSubject: true,
+              onTap: () => confirmAndStartExam(context, ref, hits[i]),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Matches every word of [query] against an exam's title, subject and
+/// chapter, so "bio unit 3" finds Biology's Unit 3 exam.
+List<MockExamEntity> searchExams(List<MockExamEntity> exams, String query) {
+  final words = query
+      .toLowerCase()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .toList();
+  if (words.isEmpty) return exams;
+  return exams.where((e) {
+    final hay = '${e.title} ${e.subject} ${e.chapter ?? ''}'.toLowerCase();
+    return words.every(hay.contains);
+  }).toList();
 }
