@@ -278,18 +278,20 @@ WHERE deleted_at IS NULL
   AND ($1::text IS NULL OR subject = $1)
   AND ($2::int IS NULL OR grade = $2)
   AND ($3::bool IS NULL OR is_published = $3)
+  AND ($4::bool IS NULL OR (chapter IS NOT NULL) = $4)
   AND (
-      $4::timestamptz IS NULL
-      OR (created_at, id) < ($4::timestamptz, $5::uuid)
+      $5::timestamptz IS NULL
+      OR (created_at, id) < ($5::timestamptz, $6::uuid)
   )
 ORDER BY created_at DESC, id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListExamsParams struct {
 	Subject        *string
 	Grade          *int32
 	IsPublished    *bool
+	IsChapter      *bool
 	AfterCreatedAt pgtype.Timestamptz
 	AfterID        pgtype.UUID
 	RowLimit       int32
@@ -302,6 +304,7 @@ func (q *Queries) ListExams(ctx context.Context, arg ListExamsParams) ([]Courses
 		arg.Subject,
 		arg.Grade,
 		arg.IsPublished,
+		arg.IsChapter,
 		arg.AfterCreatedAt,
 		arg.AfterID,
 		arg.RowLimit,
@@ -328,6 +331,67 @@ func (q *Queries) ListExams(ctx context.Context, arg ListExamsParams) ([]Courses
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.Chapter,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublishedExamSubjects = `-- name: ListPublishedExamSubjects :many
+SELECT
+    e.subject AS subject,
+    (count(*) FILTER (WHERE e.chapter IS NULL))::int     AS full_exams,
+    (count(*) FILTER (WHERE e.chapter IS NOT NULL))::int AS chapter_exams,
+    (count(*) FILTER (WHERE EXISTS (
+        SELECT 1 FROM courses.exam_attempts a
+        WHERE a.exam_id = e.id
+          AND a.student_id = $1::uuid
+          AND a.status = 'graded'
+    )))::int AS completed_exams
+FROM courses.exams e
+WHERE e.deleted_at IS NULL
+  AND e.is_published
+  AND e.total_marks > 0
+  AND ($2::int IS NULL OR e.grade = $2)
+GROUP BY e.subject
+ORDER BY e.subject ASC
+`
+
+type ListPublishedExamSubjectsParams struct {
+	StudentID pgtype.UUID
+	Grade     *int32
+}
+
+type ListPublishedExamSubjectsRow struct {
+	Subject        string
+	FullExams      int32
+	ChapterExams   int32
+	CompletedExams int32
+}
+
+// ListPublishedExamSubjects is the student exam hub's home screen in one query:
+// per subject, how many full mock exams and chapter exams are open, and how
+// many of them the given student (NULL for a guest) has a graded attempt on.
+// Exams without questions are left out, since they cannot be taken.
+func (q *Queries) ListPublishedExamSubjects(ctx context.Context, arg ListPublishedExamSubjectsParams) ([]ListPublishedExamSubjectsRow, error) {
+	rows, err := q.db.Query(ctx, listPublishedExamSubjects, arg.StudentID, arg.Grade)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublishedExamSubjectsRow{}
+	for rows.Next() {
+		var i ListPublishedExamSubjectsRow
+		if err := rows.Scan(
+			&i.Subject,
+			&i.FullExams,
+			&i.ChapterExams,
+			&i.CompletedExams,
 		); err != nil {
 			return nil, err
 		}

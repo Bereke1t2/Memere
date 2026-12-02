@@ -19,6 +19,7 @@ WHERE deleted_at IS NULL
   AND (sqlc.narg('subject')::text IS NULL OR subject = sqlc.narg('subject'))
   AND (sqlc.narg('grade')::int IS NULL OR grade = sqlc.narg('grade'))
   AND (sqlc.narg('is_published')::bool IS NULL OR is_published = sqlc.narg('is_published'))
+  AND (sqlc.narg('is_chapter')::bool IS NULL OR (chapter IS NOT NULL) = sqlc.narg('is_chapter'))
   AND (
       sqlc.narg('after_created_at')::timestamptz IS NULL
       OR (created_at, id) < (sqlc.narg('after_created_at')::timestamptz, sqlc.narg('after_id')::uuid)
@@ -44,6 +45,29 @@ RETURNING *;
 UPDATE courses.exams
 SET deleted_at = now()
 WHERE id = $1 AND deleted_at IS NULL;
+
+-- ListPublishedExamSubjects is the student exam hub's home screen in one query:
+-- per subject, how many full mock exams and chapter exams are open, and how
+-- many of them the given student (NULL for a guest) has a graded attempt on.
+-- Exams without questions are left out, since they cannot be taken.
+-- name: ListPublishedExamSubjects :many
+SELECT
+    e.subject AS subject,
+    (count(*) FILTER (WHERE e.chapter IS NULL))::int     AS full_exams,
+    (count(*) FILTER (WHERE e.chapter IS NOT NULL))::int AS chapter_exams,
+    (count(*) FILTER (WHERE EXISTS (
+        SELECT 1 FROM courses.exam_attempts a
+        WHERE a.exam_id = e.id
+          AND a.student_id = sqlc.narg('student_id')::uuid
+          AND a.status = 'graded'
+    )))::int AS completed_exams
+FROM courses.exams e
+WHERE e.deleted_at IS NULL
+  AND e.is_published
+  AND e.total_marks > 0
+  AND (sqlc.narg('grade')::int IS NULL OR e.grade = sqlc.narg('grade'))
+GROUP BY e.subject
+ORDER BY e.subject ASC;
 
 -- ListChapterExams returns the auto-built chapter exams of one group: a course
 -- (NULL = the standalone pool), a subject (case-insensitive) and a grade.
