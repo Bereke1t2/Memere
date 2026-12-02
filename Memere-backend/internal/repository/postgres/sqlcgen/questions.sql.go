@@ -13,11 +13,11 @@ import (
 
 const createQuestion = `-- name: CreateQuestion :one
 INSERT INTO courses.questions (
-    quiz_id, text, type, points, explanation, order_index, subject, topic
+    quiz_id, text, type, points, explanation, order_index, subject, topic, chapter
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
-RETURNING id, quiz_id, text, type, points, explanation, order_index, created_at, updated_at, subject, topic
+RETURNING id, quiz_id, text, type, points, explanation, order_index, created_at, updated_at, subject, topic, chapter
 `
 
 type CreateQuestionParams struct {
@@ -29,6 +29,7 @@ type CreateQuestionParams struct {
 	OrderIndex  int32
 	Subject     *string
 	Topic       *string
+	Chapter     *string
 }
 
 func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) (CoursesQuestion, error) {
@@ -41,6 +42,7 @@ func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) 
 		arg.OrderIndex,
 		arg.Subject,
 		arg.Topic,
+		arg.Chapter,
 	)
 	var i CoursesQuestion
 	err := row.Scan(
@@ -55,6 +57,7 @@ func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) 
 		&i.UpdatedAt,
 		&i.Subject,
 		&i.Topic,
+		&i.Chapter,
 	)
 	return i, err
 }
@@ -70,7 +73,7 @@ func (q *Queries) DeleteQuestion(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getQuestionByID = `-- name: GetQuestionByID :one
-SELECT id, quiz_id, text, type, points, explanation, order_index, created_at, updated_at, subject, topic FROM courses.questions
+SELECT id, quiz_id, text, type, points, explanation, order_index, created_at, updated_at, subject, topic, chapter FROM courses.questions
 WHERE id = $1
 `
 
@@ -89,6 +92,7 @@ func (q *Queries) GetQuestionByID(ctx context.Context, id pgtype.UUID) (CoursesQ
 		&i.UpdatedAt,
 		&i.Subject,
 		&i.Topic,
+		&i.Chapter,
 	)
 	return i, err
 }
@@ -201,7 +205,7 @@ func (q *Queries) GetQuestionsForGrading(ctx context.Context, quizID pgtype.UUID
 }
 
 const listQuestionsByQuiz = `-- name: ListQuestionsByQuiz :many
-SELECT id, quiz_id, text, type, points, explanation, order_index, created_at, updated_at, subject, topic FROM courses.questions
+SELECT id, quiz_id, text, type, points, explanation, order_index, created_at, updated_at, subject, topic, chapter FROM courses.questions
 WHERE quiz_id = $1
 ORDER BY order_index ASC, id ASC
 `
@@ -227,6 +231,7 @@ func (q *Queries) ListQuestionsByQuiz(ctx context.Context, quizID pgtype.UUID) (
 			&i.UpdatedAt,
 			&i.Subject,
 			&i.Topic,
+			&i.Chapter,
 		); err != nil {
 			return nil, err
 		}
@@ -246,9 +251,10 @@ SET text = $2,
     explanation = $5,
     order_index = $6,
     subject = $7,
-    topic = $8
+    topic = $8,
+    chapter = $9
 WHERE id = $1
-RETURNING id, quiz_id, text, type, points, explanation, order_index, created_at, updated_at, subject, topic
+RETURNING id, quiz_id, text, type, points, explanation, order_index, created_at, updated_at, subject, topic, chapter
 `
 
 type UpdateQuestionParams struct {
@@ -260,6 +266,7 @@ type UpdateQuestionParams struct {
 	OrderIndex  int32
 	Subject     *string
 	Topic       *string
+	Chapter     *string
 }
 
 func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) (CoursesQuestion, error) {
@@ -272,6 +279,7 @@ func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) 
 		arg.OrderIndex,
 		arg.Subject,
 		arg.Topic,
+		arg.Chapter,
 	)
 	var i CoursesQuestion
 	err := row.Scan(
@@ -286,6 +294,7 @@ func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) 
 		&i.UpdatedAt,
 		&i.Subject,
 		&i.Topic,
+		&i.Chapter,
 	)
 	return i, err
 }

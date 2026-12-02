@@ -1,8 +1,8 @@
 -- name: CreateQuestion :one
 INSERT INTO courses.questions (
-    quiz_id, text, type, points, explanation, order_index, subject, topic
+    quiz_id, text, type, points, explanation, order_index, subject, topic, chapter
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
 RETURNING *;
 
@@ -50,7 +50,8 @@ SET text = $2,
     explanation = $5,
     order_index = $6,
     subject = $7,
-    topic = $8
+    topic = $8,
+    chapter = $9
 WHERE id = $1
 RETURNING *;
 

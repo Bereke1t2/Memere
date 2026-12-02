@@ -153,6 +153,7 @@ type CoursesQuestion struct {
 	UpdatedAt   pgtype.Timestamptz
 	Subject     *string
 	Topic       *string
+	Chapter     *string
 }
 
 type CoursesQuiz struct {
