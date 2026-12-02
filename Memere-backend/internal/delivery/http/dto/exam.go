@@ -45,6 +45,7 @@ type AddExamQuestionRequest struct {
 	Explanation *string            `json:"explanation,omitempty"`
 	Subject     *string            `json:"subject,omitempty"`
 	Topic       *string            `json:"topic,omitempty"`
+	Chapter     *string            `json:"chapter,omitempty"`
 	Answers     []AddAnswerRequest `json:"answers,omitempty"`
 }
 
@@ -65,8 +66,10 @@ type ExamResponse struct {
 	PassMarks       int        `json:"pass_marks"`
 	Instructions    *string    `json:"instructions"`
 	IsPublished     bool       `json:"is_published"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	// Chapter is set only on an automatic chapter exam.
+	Chapter   *string   `json:"chapter,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // NewExamResponse maps an exam entity to its response.
@@ -82,6 +85,7 @@ func NewExamResponse(e *entity.Exam) ExamResponse {
 		PassMarks:       e.PassMarks,
 		Instructions:    e.Instructions,
 		IsPublished:     e.IsPublished,
+		Chapter:         e.Chapter,
 		CreatedAt:       e.CreatedAt,
 		UpdatedAt:       e.UpdatedAt,
 	}

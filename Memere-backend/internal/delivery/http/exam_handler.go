@@ -119,6 +119,7 @@ func (h *ExamHandler) AddQuestion(c *gin.Context) {
 			OrderIndex:  req.OrderIndex,
 			Subject:     req.Subject,
 			Topic:       req.Topic,
+			Chapter:     req.Chapter,
 			Answers:     answers,
 		})
 	} else {
@@ -471,6 +472,7 @@ func (h *ExamHandler) UpdateExamQuestion(c *gin.Context) {
 		OrderIndex:  req.OrderIndex,
 		Subject:     req.Subject,
 		Topic:       req.Topic,
+		Chapter:     req.Chapter,
 	}
 	if req.Type != nil {
 		qType := entity.QuestionType(*req.Type)
