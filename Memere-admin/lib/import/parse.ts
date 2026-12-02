@@ -113,7 +113,8 @@ export function parseJson(text: string): ParseResult {
  *   - the correct option(s): marked with `data-correct`, a `correct` class,
  *     `<strong>`/`<b>` wrapping, or a leading "*"
  *   - optionally `[data-explanation]` / `.explanation`
- *   - optionally `data-marks` / `data-points`, `data-subject`, `data-topic`
+ *   - optionally `data-marks` / `data-points`, `data-subject`, `data-topic`,
+ *     `data-chapter`
  *
  * A document that embeds a canonical JSON block in
  * `<script type="application/json">` is read from that block instead, which is
@@ -232,6 +233,7 @@ export function parseHtml(text: string, targetKind: "quiz" | "exam" = "quiz"): P
       ...(explanation ? { explanation } : {}),
       ...(node.dataset.subject ? { subject: node.dataset.subject } : {}),
       ...(node.dataset.topic ? { topic: node.dataset.topic } : {}),
+      ...(node.dataset.chapter?.trim() ? { chapter: node.dataset.chapter.trim() } : {}),
       answers,
     });
   });
@@ -391,6 +393,19 @@ function collectWarnings(doc: ImportDocument): string[] {
     }
     if (!q.explanation) {
       warnings.push(`Question ${number} has no explanation, so students see no feedback after grading.`);
+    }
+  });
+
+  // The same question twice in one file is almost always a copy-paste slip.
+  // Text is compared the way the server's duplicate check compares it.
+  const firstSeen = new Map<string, number>();
+  doc.questions.forEach((q, i) => {
+    const key = q.text.trim().replace(/\s+/g, " ").toLowerCase();
+    const earlier = firstSeen.get(key);
+    if (earlier !== undefined) {
+      warnings.push(`Question ${i + 1} repeats question ${earlier + 1} in this file.`);
+    } else {
+      firstSeen.set(key, i);
     }
   });
 
