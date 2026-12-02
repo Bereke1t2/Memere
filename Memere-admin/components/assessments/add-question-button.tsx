@@ -50,6 +50,7 @@ export function AddQuestionButton({
   const [explanation, setExplanation] = useState("");
   const [subject, setSubject] = useState("");
   const [topic, setTopic] = useState("");
+  const [chapter, setChapter] = useState("");
   const [answers, setAnswers] = useState(BLANK_OPTIONS);
   const router = useRouter();
 
@@ -60,6 +61,7 @@ export function AddQuestionButton({
     setExplanation("");
     setSubject("");
     setTopic("");
+    setChapter("");
     setAnswers(BLANK_OPTIONS);
   }
 
@@ -112,7 +114,7 @@ export function AddQuestionButton({
       topic: topic.trim() || null,
       order_index: nextOrderIndex,
       answers: trimmed.map((a, i) => ({ text: a.text, is_correct: a.is_correct, order_index: i })),
-      ...(scope.kind === "exam" ? { marks } : { points: marks }),
+      ...(scope.kind === "exam" ? { marks, chapter: chapter.trim() || null } : { points: marks }),
     };
 
     const url =
@@ -215,6 +217,19 @@ export function AddQuestionButton({
                 />
               </div>
             </div>
+
+            {scope.kind === "exam" && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="aq-chapter">Chapter (optional)</Label>
+                <Input
+                  id="aq-chapter"
+                  placeholder="e.g. Unit 3: Cell Biology"
+                  maxLength={150}
+                  value={chapter}
+                  onChange={(e) => setChapter(e.target.value)}
+                />
+              </div>
+            )}
 
             <div className="grid gap-1.5">
               <Label htmlFor="aq-exp">Explanation (shown after grading)</Label>
