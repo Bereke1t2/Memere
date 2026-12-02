@@ -100,6 +100,7 @@ type CoursesExam struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	DeletedAt       pgtype.Timestamptz
+	Chapter         *string
 }
 
 type CoursesExamAttempt struct {

@@ -1,9 +1,9 @@
 -- name: CreateExam :one
 INSERT INTO courses.exams (
     course_id, title, subject, grade, duration_minutes, total_marks,
-    pass_marks, instructions, is_published
+    pass_marks, instructions, is_published, chapter
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 RETURNING *;
 
@@ -44,3 +44,62 @@ RETURNING *;
 UPDATE courses.exams
 SET deleted_at = now()
 WHERE id = $1 AND deleted_at IS NULL;
+
+-- ListChapterExams returns the auto-built chapter exams of one group: a course
+-- (NULL = the standalone pool), a subject (case-insensitive) and a grade.
+-- name: ListChapterExams :many
+SELECT * FROM courses.exams
+WHERE chapter IS NOT NULL
+  AND deleted_at IS NULL
+  AND course_id IS NOT DISTINCT FROM sqlc.narg('course_id')::uuid
+  AND lower(subject) = lower(sqlc.arg('subject')::text)
+  AND grade = sqlc.arg('grade')::int
+ORDER BY created_at ASC, id ASC;
+
+-- ListChapterSourceQuestions returns every chapter-tagged question of the
+-- published, hand-authored exams in one group, in source order (oldest exam
+-- first, then each exam's own question order). Chapter exams are built from it.
+-- name: ListChapterSourceQuestions :many
+SELECT
+    q.id      AS question_id,
+    q.text    AS text,
+    q.chapter AS chapter,
+    eq.marks  AS marks
+FROM courses.exams e
+JOIN courses.exam_questions eq ON eq.exam_id = e.id
+JOIN courses.questions q ON q.id = eq.question_id
+WHERE e.deleted_at IS NULL
+  AND e.chapter IS NULL
+  AND e.is_published
+  AND e.course_id IS NOT DISTINCT FROM sqlc.narg('course_id')::uuid
+  AND lower(e.subject) = lower(sqlc.arg('subject')::text)
+  AND e.grade = sqlc.arg('grade')::int
+  AND q.chapter IS NOT NULL
+  AND btrim(q.chapter) <> ''
+ORDER BY e.created_at ASC, e.id ASC, eq.order_index ASC, eq.id ASC;
+
+-- FindExamQuestionsMatchingText finds questions already in a live, hand-authored
+-- exam of the same course (NULL = the standalone pool) whose text matches one of
+-- the given texts after trimming, collapsing whitespace and lower-casing. Both
+-- sides are normalized here with the same expression as idx_questions_text_norm,
+-- so the match is exact and indexed. input_index is 1-based.
+-- name: FindExamQuestionsMatchingText :many
+WITH input AS (
+    SELECT u.ord::int AS input_index,
+           md5(lower(regexp_replace(btrim(u.t), '\s+', ' ', 'g'))) AS text_hash
+    FROM unnest(sqlc.arg('texts')::text[]) WITH ORDINALITY AS u(t, ord)
+)
+SELECT
+    input.input_index AS input_index,
+    q.id              AS question_id,
+    e.id              AS exam_id,
+    e.title           AS exam_title
+FROM input
+JOIN courses.questions q
+  ON md5(lower(regexp_replace(btrim(q.text), '\s+', ' ', 'g'))) = input.text_hash
+JOIN courses.exam_questions eq ON eq.question_id = q.id
+JOIN courses.exams e ON e.id = eq.exam_id
+WHERE e.deleted_at IS NULL
+  AND e.chapter IS NULL
+  AND e.course_id IS NOT DISTINCT FROM sqlc.narg('course_id')::uuid
+ORDER BY input.input_index ASC, e.created_at ASC, e.id ASC;
