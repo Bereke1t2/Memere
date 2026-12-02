@@ -111,6 +111,16 @@ func main() {
 	}
 
 	// Connect to PostgreSQL
+	// Apply pending migrations before anything touches the schema. A failure
+	// stops startup, so the platform keeps the previous release running.
+	if cfg.ShouldMigrateOnStart() {
+		if err := database.MigrateUp(cfg.DB); err != nil {
+			slog.Error("database migration failed", "err", err)
+			os.Exit(1)
+		}
+		slog.Info("database migrations are up to date")
+	}
+
 	dbPool, err := database.Connect(ctx, cfg)
 	if err != nil {
 		slog.Error("failed to connect to database", "err", err)
