@@ -9,7 +9,9 @@ import (
 // Question belongs to a Quiz (spec §4.2.5). Explanation is revealed only after
 // grading. OrderIndex fixes the canonical (un-randomized) display order. Subject
 // and Topic are optional analytics tags (spec §9.3: subject breakdown and
-// weak-areas-by-topic); both nil when untagged.
+// weak-areas-by-topic); both nil when untagged. Chapter is an optional
+// free-text tag ("Unit 3") that groups exam questions into auto-built chapter
+// exams; nil when untagged.
 type Question struct {
 	ID          uuid.UUID
 	QuizID      uuid.UUID
@@ -20,6 +22,7 @@ type Question struct {
 	OrderIndex  int
 	Subject     *string
 	Topic       *string
+	Chapter     *string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }

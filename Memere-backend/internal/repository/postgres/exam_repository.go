@@ -40,8 +40,13 @@ func (r *ExamRepo) Create(ctx context.Context, e *entity.Exam) error {
 		PassMarks:       int32(e.PassMarks),
 		Instructions:    e.Instructions,
 		IsPublished:     e.IsPublished,
+		Chapter:         e.Chapter,
 	})
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+			return apperror.Conflict("a chapter exam for this chapter already exists", err)
+		}
 		return apperror.Internal(err)
 	}
 	*e = *examFromRow(row)
@@ -62,6 +67,7 @@ func (r *ExamRepo) List(ctx context.Context, filter repository.ExamFilter, curso
 	params := sqlcgen.ListExamsParams{
 		Subject:     filter.Subject,
 		IsPublished: filter.IsPublished,
+		IsChapter:   filter.IsChapter,
 		RowLimit:    int32(limit + 1),
 	}
 	if filter.Grade != nil {
@@ -97,7 +103,7 @@ func (r *ExamRepo) List(ctx context.Context, filter repository.ExamFilter, curso
 
 func (r *ExamRepo) ListByCourse(ctx context.Context, courseID uuid.UUID) ([]*entity.Exam, error) {
 	const q = `SELECT id, course_id, title, subject, grade, duration_minutes, total_marks,
-		pass_marks, instructions, is_published, created_at, updated_at, deleted_at
+		pass_marks, instructions, is_published, created_at, updated_at, deleted_at, chapter
 		FROM courses.exams
 		WHERE course_id = $1 AND deleted_at IS NULL
 		ORDER BY created_at DESC, id DESC`
@@ -115,7 +121,7 @@ func (r *ExamRepo) ListByCourse(ctx context.Context, courseID uuid.UUID) ([]*ent
 		if err := rows.Scan(
 			&row.ID, &row.CourseID, &row.Title, &row.Subject, &row.Grade,
 			&row.DurationMinutes, &row.TotalMarks, &row.PassMarks, &row.Instructions,
-			&row.IsPublished, &row.CreatedAt, &row.UpdatedAt, &row.DeletedAt,
+			&row.IsPublished, &row.CreatedAt, &row.UpdatedAt, &row.DeletedAt, &row.Chapter,
 		); err != nil {
 			return nil, apperror.Internal(err)
 		}
@@ -313,6 +319,7 @@ func examFromRow(row sqlcgen.CoursesExam) *entity.Exam {
 		PassMarks:       int(row.PassMarks),
 		Instructions:    row.Instructions,
 		IsPublished:     row.IsPublished,
+		Chapter:         row.Chapter,
 		CreatedAt:       fromPgTimestamptzValue(row.CreatedAt),
 		UpdatedAt:       fromPgTimestamptzValue(row.UpdatedAt),
 		DeletedAt:       fromPgTimestamptz(row.DeletedAt),

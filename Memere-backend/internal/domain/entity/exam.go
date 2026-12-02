@@ -19,7 +19,11 @@ type Exam struct {
 	PassMarks       int
 	Instructions    *string
 	IsPublished     bool
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	DeletedAt       *time.Time
+	// Chapter is non-nil only on a chapter exam: one the platform builds and
+	// keeps in sync from the chapter-tagged questions of its group's published
+	// exams. Its question set is never edited by hand.
+	Chapter   *string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
 }

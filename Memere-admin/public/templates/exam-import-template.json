@@ -17,6 +17,7 @@
       "marks": 5,
       "subject": "Physics",
       "topic": "Kinematics",
+      "chapter": "Unit 1: Motion in a Straight Line",
       "explanation": "a = (v - u) / t = (20 - 0) / 5 = 4 m/s².",
       "options": ["2 m/s²", "4 m/s²", "5 m/s²", "100 m/s²"],
       "correct": "B"
@@ -27,6 +28,7 @@
       "marks": 5,
       "subject": "Physics",
       "topic": "Momentum",
+      "chapter": "Unit 3: Momentum and Collisions",
       "explanation": "With no external net force acting, total momentum stays constant.",
       "answers": [
         { "text": "True", "is_correct": true },

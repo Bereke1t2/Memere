@@ -40,6 +40,9 @@ export default async function ExamDetailPage({
   const stats = await statsPromise;
   // total_marks is derived server-side from the question set, so this sum is a
   // display of the same arithmetic rather than a second source of truth.
+  // A chapter exam is built by the platform from the chapter-tagged questions of
+  // its subject's published exams, so its question set is read-only here.
+  const isChapterExam = !!exam.chapter;
   const totalMarks = questions.reduce((sum, q) => sum + (q.marks ?? q.points ?? 1), 0);
 
   return (
@@ -54,6 +57,11 @@ export default async function ExamDetailPage({
               <Badge variant={exam.is_published ? "default" : "outline"} className="text-xs">
                 {exam.is_published ? "Published" : "Draft"}
               </Badge>
+              {isChapterExam && (
+                <Badge variant="outline" className="text-xs">
+                  Chapter exam · {exam.chapter}
+                </Badge>
+              )}
               <Badge variant="secondary" className="text-xs">
                 {questions.length} question{questions.length === 1 ? "" : "s"}
               </Badge>
@@ -67,13 +75,23 @@ export default async function ExamDetailPage({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <AddQuestionButton
-              scope={{ kind: "exam", examId: exam.id }}
-              nextOrderIndex={questions.length}
-            />
+            {!isChapterExam && (
+              <AddQuestionButton
+                scope={{ kind: "exam", examId: exam.id }}
+                nextOrderIndex={questions.length}
+              />
+            )}
             <ExamPublishToggle examId={exam.id} isPublished={exam.is_published ?? false} />
           </div>
         </div>
+
+        {isChapterExam && (
+          <p className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
+            This exam is made automatically. It holds every question tagged &ldquo;{exam.chapter}&rdquo;
+            from the published {exam.subject} exams for this grade, and it updates when those exams
+            change. To change a question, edit it in its own exam.
+          </p>
+        )}
 
         {(exam.pass_marks ?? 0) > totalMarks && (
           <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">
@@ -101,7 +119,11 @@ export default async function ExamDetailPage({
           </section>
         )}
 
-        <QuestionList scope={{ kind: "exam", examId: exam.id }} questions={questions} />
+        <QuestionList
+          scope={{ kind: "exam", examId: exam.id }}
+          questions={questions}
+          readOnly={isChapterExam}
+        />
       </div>
     </>
   );

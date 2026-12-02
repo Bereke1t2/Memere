@@ -5,6 +5,7 @@ import '../models/exam_attempt_analytics_model.dart';
 import '../models/exam_attempt_history_model.dart';
 import '../models/exam_attempt_model.dart';
 import '../models/exam_result_model.dart';
+import '../models/exam_subject_model.dart';
 import '../models/mock_exam_model.dart';
 import '../models/paginated_mock_exams_model.dart';
 
@@ -16,7 +17,11 @@ abstract class ExamRemoteDataSource {
     String? after,
     String? subject,
     int? grade,
+    String? kind,
   });
+
+  /// Per-subject summary for the exam hub (`GET /mock-exams/subjects`).
+  Future<List<ExamSubjectModel>> listExamSubjects({int? grade});
 
   Future<ExamAttemptModel> startExam(String examId);
 
@@ -67,6 +72,7 @@ class ExamRemoteDataSourceImpl implements ExamRemoteDataSource {
     String? after,
     String? subject,
     int? grade,
+    String? kind,
   }) async {
     final response = await _client.get<Map<String, dynamic>>(
       '/mock-exams',
@@ -75,6 +81,7 @@ class ExamRemoteDataSourceImpl implements ExamRemoteDataSource {
         if (after != null && after.isNotEmpty) 'after': after,
         if (subject != null && subject.isNotEmpty) 'subject': subject,
         if (grade != null) 'grade': grade,
+        if (kind != null) 'kind': kind,
       },
     );
     final data = response.data;
@@ -82,6 +89,21 @@ class ExamRemoteDataSourceImpl implements ExamRemoteDataSource {
       throw const FormatException('Missing mock exams response body');
     }
     return PaginatedMockExamsModel.fromJson(data);
+  }
+
+  @override
+  Future<List<ExamSubjectModel>> listExamSubjects({int? grade}) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/mock-exams/subjects',
+      queryParameters: {if (grade != null) 'grade': grade},
+    );
+    final items = response.data?['data'];
+    if (items is! List) return const [];
+    return items
+        .whereType<Map<String, dynamic>>()
+        .map(ExamSubjectModel.fromJson)
+        .where((s) => s.subject.isNotEmpty)
+        .toList();
   }
 
   @override

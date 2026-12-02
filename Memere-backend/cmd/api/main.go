@@ -402,7 +402,7 @@ func buildApp(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, redis
 	// course/lesson?" — quiz/exam taking and paid video all route through it.
 	accessSvc := access.NewService(enrollmentRepo, subscriptionRepo, courseRepo, nil)
 	quizSvc := quiz.NewService(quizRepo, questionRepo, quizAttemptRepo, courseRepo, attemptStateRepo, txManager, accessSvc)
-	examSvc := exam.NewService(examRepo, examAttemptRepo, courseRepo, attemptStateRepo, scoreRankingRepo, txManager, accessSvc, hooks).WithQuestionRepo(questionRepo)
+	examSvc := exam.NewService(examRepo, examAttemptRepo, courseRepo, attemptStateRepo, scoreRankingRepo, txManager, accessSvc, hooks).WithQuestionRepo(questionRepo).WithBankRepo(examRepo)
 	analyticsSvc := analytics.NewService(examRepo, examAttemptRepo, courseRepo, scoreRankingRepo, quizAttemptRepo)
 	videoSvc := video.NewService(videoRepo, lessonRepo, courseRepo, store, queue, signer, downloadTokens, accessSvc, video.Config{
 		UploadURLTTL:   cfg.Storage.UploadURLTTL,

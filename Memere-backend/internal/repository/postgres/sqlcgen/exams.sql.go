@@ -14,11 +14,11 @@ import (
 const createExam = `-- name: CreateExam :one
 INSERT INTO courses.exams (
     course_id, title, subject, grade, duration_minutes, total_marks,
-    pass_marks, instructions, is_published
+    pass_marks, instructions, is_published, chapter
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
-RETURNING id, course_id, title, subject, grade, duration_minutes, total_marks, pass_marks, instructions, is_published, created_at, updated_at, deleted_at
+RETURNING id, course_id, title, subject, grade, duration_minutes, total_marks, pass_marks, instructions, is_published, created_at, updated_at, deleted_at, chapter
 `
 
 type CreateExamParams struct {
@@ -31,6 +31,7 @@ type CreateExamParams struct {
 	PassMarks       int32
 	Instructions    *string
 	IsPublished     bool
+	Chapter         *string
 }
 
 func (q *Queries) CreateExam(ctx context.Context, arg CreateExamParams) (CoursesExam, error) {
@@ -44,6 +45,7 @@ func (q *Queries) CreateExam(ctx context.Context, arg CreateExamParams) (Courses
 		arg.PassMarks,
 		arg.Instructions,
 		arg.IsPublished,
+		arg.Chapter,
 	)
 	var i CoursesExam
 	err := row.Scan(
@@ -60,12 +62,77 @@ func (q *Queries) CreateExam(ctx context.Context, arg CreateExamParams) (Courses
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Chapter,
 	)
 	return i, err
 }
 
+const findExamQuestionsMatchingText = `-- name: FindExamQuestionsMatchingText :many
+WITH input AS (
+    SELECT u.ord::int AS input_index,
+           md5(lower(regexp_replace(btrim(u.t), '\s+', ' ', 'g'))) AS text_hash
+    FROM unnest($2::text[]) WITH ORDINALITY AS u(t, ord)
+)
+SELECT
+    input.input_index AS input_index,
+    q.id              AS question_id,
+    e.id              AS exam_id,
+    e.title           AS exam_title
+FROM input
+JOIN courses.questions q
+  ON md5(lower(regexp_replace(btrim(q.text), '\s+', ' ', 'g'))) = input.text_hash
+JOIN courses.exam_questions eq ON eq.question_id = q.id
+JOIN courses.exams e ON e.id = eq.exam_id
+WHERE e.deleted_at IS NULL
+  AND e.chapter IS NULL
+  AND e.course_id IS NOT DISTINCT FROM $1::uuid
+ORDER BY input.input_index ASC, e.created_at ASC, e.id ASC
+`
+
+type FindExamQuestionsMatchingTextParams struct {
+	CourseID pgtype.UUID
+	Texts    []string
+}
+
+type FindExamQuestionsMatchingTextRow struct {
+	InputIndex int32
+	QuestionID pgtype.UUID
+	ExamID     pgtype.UUID
+	ExamTitle  string
+}
+
+// FindExamQuestionsMatchingText finds questions already in a live, hand-authored
+// exam of the same course (NULL = the standalone pool) whose text matches one of
+// the given texts after trimming, collapsing whitespace and lower-casing. Both
+// sides are normalized here with the same expression as idx_questions_text_norm,
+// so the match is exact and indexed. input_index is 1-based.
+func (q *Queries) FindExamQuestionsMatchingText(ctx context.Context, arg FindExamQuestionsMatchingTextParams) ([]FindExamQuestionsMatchingTextRow, error) {
+	rows, err := q.db.Query(ctx, findExamQuestionsMatchingText, arg.CourseID, arg.Texts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FindExamQuestionsMatchingTextRow{}
+	for rows.Next() {
+		var i FindExamQuestionsMatchingTextRow
+		if err := rows.Scan(
+			&i.InputIndex,
+			&i.QuestionID,
+			&i.ExamID,
+			&i.ExamTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getExamByID = `-- name: GetExamByID :one
-SELECT id, course_id, title, subject, grade, duration_minutes, total_marks, pass_marks, instructions, is_published, created_at, updated_at, deleted_at FROM courses.exams
+SELECT id, course_id, title, subject, grade, duration_minutes, total_marks, pass_marks, instructions, is_published, created_at, updated_at, deleted_at, chapter FROM courses.exams
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -86,28 +153,145 @@ func (q *Queries) GetExamByID(ctx context.Context, id pgtype.UUID) (CoursesExam,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Chapter,
 	)
 	return i, err
 }
 
+const listChapterExams = `-- name: ListChapterExams :many
+SELECT id, course_id, title, subject, grade, duration_minutes, total_marks, pass_marks, instructions, is_published, created_at, updated_at, deleted_at, chapter FROM courses.exams
+WHERE chapter IS NOT NULL
+  AND deleted_at IS NULL
+  AND course_id IS NOT DISTINCT FROM $1::uuid
+  AND lower(subject) = lower($2::text)
+  AND grade = $3::int
+ORDER BY created_at ASC, id ASC
+`
+
+type ListChapterExamsParams struct {
+	CourseID pgtype.UUID
+	Subject  string
+	Grade    int32
+}
+
+// ListChapterExams returns the auto-built chapter exams of one group: a course
+// (NULL = the standalone pool), a subject (case-insensitive) and a grade.
+func (q *Queries) ListChapterExams(ctx context.Context, arg ListChapterExamsParams) ([]CoursesExam, error) {
+	rows, err := q.db.Query(ctx, listChapterExams, arg.CourseID, arg.Subject, arg.Grade)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CoursesExam{}
+	for rows.Next() {
+		var i CoursesExam
+		if err := rows.Scan(
+			&i.ID,
+			&i.CourseID,
+			&i.Title,
+			&i.Subject,
+			&i.Grade,
+			&i.DurationMinutes,
+			&i.TotalMarks,
+			&i.PassMarks,
+			&i.Instructions,
+			&i.IsPublished,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.Chapter,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChapterSourceQuestions = `-- name: ListChapterSourceQuestions :many
+SELECT
+    q.id      AS question_id,
+    q.text    AS text,
+    q.chapter AS chapter,
+    eq.marks  AS marks
+FROM courses.exams e
+JOIN courses.exam_questions eq ON eq.exam_id = e.id
+JOIN courses.questions q ON q.id = eq.question_id
+WHERE e.deleted_at IS NULL
+  AND e.chapter IS NULL
+  AND e.is_published
+  AND e.course_id IS NOT DISTINCT FROM $1::uuid
+  AND lower(e.subject) = lower($2::text)
+  AND e.grade = $3::int
+  AND q.chapter IS NOT NULL
+  AND btrim(q.chapter) <> ''
+ORDER BY e.created_at ASC, e.id ASC, eq.order_index ASC, eq.id ASC
+`
+
+type ListChapterSourceQuestionsParams struct {
+	CourseID pgtype.UUID
+	Subject  string
+	Grade    int32
+}
+
+type ListChapterSourceQuestionsRow struct {
+	QuestionID pgtype.UUID
+	Text       string
+	Chapter    *string
+	Marks      int32
+}
+
+// ListChapterSourceQuestions returns every chapter-tagged question of the
+// published, hand-authored exams in one group, in source order (oldest exam
+// first, then each exam's own question order). Chapter exams are built from it.
+func (q *Queries) ListChapterSourceQuestions(ctx context.Context, arg ListChapterSourceQuestionsParams) ([]ListChapterSourceQuestionsRow, error) {
+	rows, err := q.db.Query(ctx, listChapterSourceQuestions, arg.CourseID, arg.Subject, arg.Grade)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChapterSourceQuestionsRow{}
+	for rows.Next() {
+		var i ListChapterSourceQuestionsRow
+		if err := rows.Scan(
+			&i.QuestionID,
+			&i.Text,
+			&i.Chapter,
+			&i.Marks,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExams = `-- name: ListExams :many
-SELECT id, course_id, title, subject, grade, duration_minutes, total_marks, pass_marks, instructions, is_published, created_at, updated_at, deleted_at FROM courses.exams
+SELECT id, course_id, title, subject, grade, duration_minutes, total_marks, pass_marks, instructions, is_published, created_at, updated_at, deleted_at, chapter FROM courses.exams
 WHERE deleted_at IS NULL
   AND ($1::text IS NULL OR subject = $1)
   AND ($2::int IS NULL OR grade = $2)
   AND ($3::bool IS NULL OR is_published = $3)
+  AND ($4::bool IS NULL OR (chapter IS NOT NULL) = $4)
   AND (
-      $4::timestamptz IS NULL
-      OR (created_at, id) < ($4::timestamptz, $5::uuid)
+      $5::timestamptz IS NULL
+      OR (created_at, id) < ($5::timestamptz, $6::uuid)
   )
 ORDER BY created_at DESC, id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListExamsParams struct {
 	Subject        *string
 	Grade          *int32
 	IsPublished    *bool
+	IsChapter      *bool
 	AfterCreatedAt pgtype.Timestamptz
 	AfterID        pgtype.UUID
 	RowLimit       int32
@@ -120,6 +304,7 @@ func (q *Queries) ListExams(ctx context.Context, arg ListExamsParams) ([]Courses
 		arg.Subject,
 		arg.Grade,
 		arg.IsPublished,
+		arg.IsChapter,
 		arg.AfterCreatedAt,
 		arg.AfterID,
 		arg.RowLimit,
@@ -145,6 +330,68 @@ func (q *Queries) ListExams(ctx context.Context, arg ListExamsParams) ([]Courses
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.Chapter,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublishedExamSubjects = `-- name: ListPublishedExamSubjects :many
+SELECT
+    e.subject AS subject,
+    (count(*) FILTER (WHERE e.chapter IS NULL))::int     AS full_exams,
+    (count(*) FILTER (WHERE e.chapter IS NOT NULL))::int AS chapter_exams,
+    (count(*) FILTER (WHERE EXISTS (
+        SELECT 1 FROM courses.exam_attempts a
+        WHERE a.exam_id = e.id
+          AND a.student_id = $1::uuid
+          AND a.status = 'graded'
+    )))::int AS completed_exams
+FROM courses.exams e
+WHERE e.deleted_at IS NULL
+  AND e.is_published
+  AND e.total_marks > 0
+  AND ($2::int IS NULL OR e.grade = $2)
+GROUP BY e.subject
+ORDER BY e.subject ASC
+`
+
+type ListPublishedExamSubjectsParams struct {
+	StudentID pgtype.UUID
+	Grade     *int32
+}
+
+type ListPublishedExamSubjectsRow struct {
+	Subject        string
+	FullExams      int32
+	ChapterExams   int32
+	CompletedExams int32
+}
+
+// ListPublishedExamSubjects is the student exam hub's home screen in one query:
+// per subject, how many full mock exams and chapter exams are open, and how
+// many of them the given student (NULL for a guest) has a graded attempt on.
+// Exams without questions are left out, since they cannot be taken.
+func (q *Queries) ListPublishedExamSubjects(ctx context.Context, arg ListPublishedExamSubjectsParams) ([]ListPublishedExamSubjectsRow, error) {
+	rows, err := q.db.Query(ctx, listPublishedExamSubjects, arg.StudentID, arg.Grade)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublishedExamSubjectsRow{}
+	for rows.Next() {
+		var i ListPublishedExamSubjectsRow
+		if err := rows.Scan(
+			&i.Subject,
+			&i.FullExams,
+			&i.ChapterExams,
+			&i.CompletedExams,
 		); err != nil {
 			return nil, err
 		}
@@ -179,7 +426,7 @@ SET title = $2,
     instructions = $8,
     is_published = $9
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, course_id, title, subject, grade, duration_minutes, total_marks, pass_marks, instructions, is_published, created_at, updated_at, deleted_at
+RETURNING id, course_id, title, subject, grade, duration_minutes, total_marks, pass_marks, instructions, is_published, created_at, updated_at, deleted_at, chapter
 `
 
 type UpdateExamParams struct {
@@ -221,6 +468,7 @@ func (q *Queries) UpdateExam(ctx context.Context, arg UpdateExamParams) (Courses
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Chapter,
 	)
 	return i, err
 }

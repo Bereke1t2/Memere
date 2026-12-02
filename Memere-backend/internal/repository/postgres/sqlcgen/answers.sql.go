@@ -96,6 +96,42 @@ func (q *Queries) ListAnswersByQuestion(ctx context.Context, questionID pgtype.U
 	return items, nil
 }
 
+const listAnswersByQuestionIDs = `-- name: ListAnswersByQuestionIDs :many
+SELECT id, question_id, text, is_correct, order_index, created_at, updated_at FROM courses.answers
+WHERE question_id = ANY($1::uuid[])
+ORDER BY question_id ASC, order_index ASC, id ASC
+`
+
+// ListAnswersByQuestionIDs is the batch form of ListAnswersByQuestion, with the
+// same rule: server-internal only, never mapped onto a client DTO.
+func (q *Queries) ListAnswersByQuestionIDs(ctx context.Context, questionIds []pgtype.UUID) ([]CoursesAnswer, error) {
+	rows, err := q.db.Query(ctx, listAnswersByQuestionIDs, questionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CoursesAnswer{}
+	for rows.Next() {
+		var i CoursesAnswer
+		if err := rows.Scan(
+			&i.ID,
+			&i.QuestionID,
+			&i.Text,
+			&i.IsCorrect,
+			&i.OrderIndex,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAnswersForClient = `-- name: ListAnswersForClient :many
 SELECT id, question_id, text, order_index
 FROM courses.answers

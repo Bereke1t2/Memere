@@ -36,6 +36,7 @@ type AuthoredQuestionResponse struct {
 	OrderIndex  int                      `json:"order_index"`
 	Subject     *string                  `json:"subject"`
 	Topic       *string                  `json:"topic"`
+	Chapter     *string                  `json:"chapter"`
 	Answers     []AuthoredAnswerResponse `json:"answers"`
 }
 
@@ -75,6 +76,7 @@ type UpdateExamQuestionRequest struct {
 	OrderIndex  *int                `json:"order_index"`
 	Subject     *string             `json:"subject"`
 	Topic       *string             `json:"topic"`
+	Chapter     *string             `json:"chapter"`
 	Answers     *[]AddAnswerRequest `json:"answers"`
 }
 
@@ -145,6 +147,7 @@ func newAuthoredExamQuestion(q exam.AuthoredQuestion) AuthoredQuestionResponse {
 		OrderIndex:  q.OrderIndex,
 		Subject:     q.Subject,
 		Topic:       q.Topic,
+		Chapter:     q.Chapter,
 		Answers: func() []AuthoredAnswerResponse {
 			out := make([]AuthoredAnswerResponse, len(q.Answers))
 			for i, a := range q.Answers {

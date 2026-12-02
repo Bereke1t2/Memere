@@ -42,6 +42,7 @@ type Service struct {
 	attempts  repository.ExamAttemptRepository
 	courses   repository.CourseRepository
 	questions repository.QuestionRepository
+	bank      repository.ExamBankRepository
 	state     repository.AttemptStateStore
 	ranking   repository.ScoreRanking
 	tx        repository.TxManager
@@ -81,6 +82,13 @@ func NewService(
 // WithQuestionRepo attaches a QuestionRepository to allow creating questions directly.
 func (s *Service) WithQuestionRepo(q repository.QuestionRepository) *Service {
 	s.questions = q
+	return s
+}
+
+// WithBankRepo attaches the cross-exam reads used by duplicate-import checks and
+// chapter exams. Without it both features are switched off.
+func (s *Service) WithBankRepo(b repository.ExamBankRepository) *Service {
+	s.bank = b
 	return s
 }
 

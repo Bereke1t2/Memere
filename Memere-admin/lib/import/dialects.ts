@@ -34,6 +34,8 @@ interface BankQuestion {
   explanation?: unknown;
   subject?: unknown;
   topic?: unknown;
+  chapter?: unknown;
+  unit?: unknown;
 }
 
 export interface DialectResult {
@@ -128,6 +130,8 @@ export function readQuestionBank(doc: Document, rawHtml: string): DialectResult 
 
     const rawExplanation = asString(q.explanation);
     const topic = categoryLabel(rawExplanation) ?? asString(q.topic) ?? undefined;
+    // Some banks call the chapter a unit.
+    const chapter = asString(q.chapter) ?? asString(q.unit);
 
     // sourceRef is the provenance of the question ("Q129 [2012/13 E.C. | Booklet
     // 46]"). There is no field for it, and it is genuinely useful to a student
@@ -149,6 +153,7 @@ export function readQuestionBank(doc: Document, rawHtml: string): DialectResult 
       ...(explanation ? { explanation } : {}),
       ...(asString(q.subject) ? { subject: asString(q.subject)! } : {}),
       ...(topic ? { topic } : {}),
+      ...(chapter ? { chapter } : {}),
       options,
       correct,
     });

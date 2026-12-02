@@ -193,6 +193,7 @@ export const QuizQuestionSchema = z.object({
   order_index: z.number().optional(),
   subject: z.string().optional().nullable(),
   topic: z.string().optional().nullable(),
+  chapter: z.string().max(150).optional().nullable(),
   answers: AnswerSchema.array().optional(),
 });
 export type QuizQuestion = z.infer<typeof QuizQuestionSchema>;
@@ -205,6 +206,7 @@ export const AddQuizQuestionInputSchema = z.object({
   order_index: z.number().int().min(0).optional(),
   subject: z.string().optional().nullable(),
   topic: z.string().optional().nullable(),
+  chapter: z.string().max(150).optional().nullable(),
   answers: AnswerSchema.array().min(2, "At least 2 answers required"),
 });
 export type AddQuizQuestionInput = z.infer<typeof AddQuizQuestionInputSchema>;
@@ -222,6 +224,9 @@ export const ExamSchema = z.object({
   pass_marks: z.number().optional(),
   instructions: z.string().optional().nullable(),
   is_published: z.boolean().optional(),
+  // Set only on an automatic chapter exam, which the platform builds from the
+  // chapter-tagged questions of a subject's published exams.
+  chapter: z.string().optional().nullable(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -301,6 +306,7 @@ export const ExamQuestionInputSchema = z.object({
   explanation: z.string().optional().nullable(),
   subject: z.string().optional().nullable(),
   topic: z.string().optional().nullable(),
+  chapter: z.string().max(150).optional().nullable(),
   answers: AnswerSchema.array().min(2, "At least 2 answers required").optional(),
 });
 export type ExamQuestionInput = z.infer<typeof ExamQuestionInputSchema>;
@@ -329,6 +335,7 @@ export const AuthoredQuestionSchema = z.object({
   order_index: z.number().optional().default(0),
   subject: z.string().optional().nullable(),
   topic: z.string().optional().nullable(),
+  chapter: z.string().max(150).optional().nullable(),
   answers: AuthoredAnswerSchema.array().default([]),
 });
 export type AuthoredQuestion = z.infer<typeof AuthoredQuestionSchema>;
@@ -361,6 +368,7 @@ export const UpdateQuestionInputSchema = z.object({
   order_index: z.number().int().min(0).optional(),
   subject: z.string().optional().nullable(),
   topic: z.string().optional().nullable(),
+  chapter: z.string().max(150).optional().nullable(),
   answers: EditAnswerInputSchema.array().min(2, "At least 2 answers required").optional(),
 });
 export type UpdateQuestionInput = z.infer<typeof UpdateQuestionInputSchema>;
@@ -399,6 +407,7 @@ export const ImportQuestionSchema = z
     explanation: z.string().optional().nullable(),
     subject: z.string().optional().nullable(),
     topic: z.string().optional().nullable(),
+    chapter: z.string().max(150).optional().nullable(),
     answers: ImportAnswerSchema.array().optional(),
     options: z.string().array().optional(),
     correct: z.unknown().optional(),
@@ -460,6 +469,22 @@ export const ImportResultSchema = z.object({
   total_marks: z.number().optional().nullable(),
 });
 export type ImportResult = z.infer<typeof ImportResultSchema>;
+
+// What POST /exams/import/check reports: which uploaded questions already exist
+// in the destination. all_duplicate means the whole file is already there, and
+// the backend refuses that import.
+export const ImportDuplicateReportSchema = z.object({
+  total_questions: z.number(),
+  duplicate_count: z.number(),
+  all_duplicate: z.boolean(),
+  existing_exams: z
+    .object({ id: z.string(), title: z.string(), matched_questions: z.number() })
+    .array(),
+  duplicate_questions: z
+    .object({ index: z.number(), exam_id: z.string(), exam_title: z.string() })
+    .array(),
+});
+export type ImportDuplicateReport = z.infer<typeof ImportDuplicateReportSchema>;
 
 // ---- Video pipeline -----------------------------------------------------------
 

@@ -244,6 +244,7 @@ func NewRouter(deps Deps) *gin.Engine {
 		exams.POST("", requireAuth, teacherOrAdmin, deps.Exams.CreateStandaloneExam)
 		exams.GET("", requireAuth, teacherOrAdmin, deps.Exams.ListExamsForAuthoring)
 		exams.POST("/import", requireAuth, teacherOrAdmin, deps.Exams.ImportExam)
+		exams.POST("/import/check", requireAuth, teacherOrAdmin, deps.Exams.CheckImportDuplicates)
 		exams.POST("/:id/questions", requireAuth, teacherOrAdmin, deps.Exams.AddQuestion)
 		// Authoring read: questions WITH answer keys, for the editor. Teacher/admin
 		// only — the student path is GET /mock-exams/:id, which is key-free.
@@ -262,6 +263,7 @@ func NewRouter(deps Deps) *gin.Engine {
 	mockExams := v1.Group("/mock-exams")
 	{
 		mockExams.GET("", optionalAuth, deps.Exams.ListMockExams)
+		mockExams.GET("/subjects", optionalAuth, deps.Exams.ListExamSubjects)
 		mockExams.POST("/:id/start", optionalAuth, deps.Exams.Start)
 		mockExams.GET("/:id/attempts", optionalAuth, deps.Exams.ListMyAttempts)
 		// Offline download: full exam WITH answer keys + duration, for on-device

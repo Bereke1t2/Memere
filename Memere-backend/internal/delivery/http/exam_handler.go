@@ -119,6 +119,7 @@ func (h *ExamHandler) AddQuestion(c *gin.Context) {
 			OrderIndex:  req.OrderIndex,
 			Subject:     req.Subject,
 			Topic:       req.Topic,
+			Chapter:     req.Chapter,
 			Answers:     answers,
 		})
 	} else {
@@ -215,6 +216,18 @@ func (h *ExamHandler) ListMockExams(c *gin.Context) {
 		}
 		filter.Grade = &grade
 	}
+	switch c.Query("kind") {
+	case "":
+	case "full":
+		f := false
+		filter.IsChapter = &f
+	case "chapter":
+		t := true
+		filter.IsChapter = &t
+	default:
+		respondError(c, apperror.BadRequest(`kind must be "full" or "chapter"`, nil))
+		return
+	}
 
 	exams, next, err := h.svc.ListExams(c.Request.Context(), examActor(c), filter, cursor, limit)
 	if err != nil {
@@ -230,6 +243,27 @@ func (h *ExamHandler) ListMockExams(c *gin.Context) {
 		NextCursor: nextCursor,
 		Limit:      limit,
 	})
+}
+
+// ListExamSubjects handles GET /mock-exams/subjects → 200: per subject, the
+// number of open full exams and chapter exams and how many the caller has
+// completed. Guests get zero completions. Optional ?grade= narrows the grade.
+func (h *ExamHandler) ListExamSubjects(c *gin.Context) {
+	var grade *int
+	if g := c.Query("grade"); g != "" {
+		v, err := strconv.Atoi(g)
+		if err != nil {
+			respondError(c, apperror.BadRequest("invalid grade", err))
+			return
+		}
+		grade = &v
+	}
+	subjects, err := h.svc.ListExamSubjects(c.Request.Context(), examActor(c), grade)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondJSON(c, http.StatusOK, gin.H{"data": dto.NewExamSubjectListResponse(subjects)})
 }
 
 // Start handles POST /mock-exams/:id/start → 201 (questions + server timer).
@@ -471,6 +505,7 @@ func (h *ExamHandler) UpdateExamQuestion(c *gin.Context) {
 		OrderIndex:  req.OrderIndex,
 		Subject:     req.Subject,
 		Topic:       req.Topic,
+		Chapter:     req.Chapter,
 	}
 	if req.Type != nil {
 		qType := entity.QuestionType(*req.Type)
@@ -554,6 +589,29 @@ func (h *ExamHandler) Unpublish(c *gin.Context) {
 		return
 	}
 	resp := dto.NewExamResponse(updated)
+	respondJSON(c, http.StatusOK, &resp)
+}
+
+// CheckImportDuplicates handles POST /exams/import/check → 200: reports which
+// questions of an import document already exist in the destination, writing
+// nothing. The admin panel calls it while showing the import preview.
+func (h *ExamHandler) CheckImportDuplicates(c *gin.Context) {
+	var req dto.ImportRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, apperror.BadRequest("invalid import document", err))
+		return
+	}
+	in, err := req.ToExamImport()
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	report, err := h.svc.CheckImportDuplicates(c.Request.Context(), examActor(c), in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	resp := dto.NewImportDuplicateReportResponse(report)
 	respondJSON(c, http.StatusOK, &resp)
 }
 

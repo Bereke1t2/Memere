@@ -68,6 +68,7 @@ interface Draft {
   explanation: string;
   subject: string;
   topic: string;
+  chapter: string;
   answers: DraftAnswer[];
 }
 
@@ -79,6 +80,7 @@ function toDraft(q: AuthoredQuestion): Draft {
     explanation: q.explanation ?? "",
     subject: q.subject ?? "",
     topic: q.topic ?? "",
+    chapter: q.chapter ?? "",
     answers: q.answers.map((a) => ({ text: a.text, is_correct: a.is_correct })),
   };
 }
@@ -86,9 +88,12 @@ function toDraft(q: AuthoredQuestion): Draft {
 export function QuestionList({
   scope,
   questions,
+  readOnly = false,
 }: {
   scope: Scope;
   questions: AuthoredQuestion[];
+  /** Hides editing, reordering and removal, e.g. for an automatic chapter exam. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<AuthoredQuestion | null>(null);
@@ -123,7 +128,9 @@ export function QuestionList({
   if (questions.length === 0) {
     return (
       <div className="rounded-md border border-dashed py-10 text-center text-sm text-muted-foreground">
-        No questions yet. Add one, or import a whole set from a file.
+        {readOnly
+          ? "No questions yet. Questions appear here once a published exam has questions tagged with this chapter."
+          : "No questions yet. Add one, or import a whole set from a file."}
       </div>
     );
   }
@@ -144,9 +151,15 @@ export function QuestionList({
                 <span>{QUESTION_TYPES.find((t) => t.value === q.type)?.label ?? q.type}</span>
                 {q.subject && <span>· {q.subject}</span>}
                 {q.topic && <span>· {q.topic}</span>}
+                {q.chapter && (
+                  <Badge variant="outline" className="text-xs">
+                    {q.chapter}
+                  </Badge>
+                )}
               </div>
             </div>
 
+            {!readOnly && (
             <div className="flex shrink-0 items-center gap-1">
               <Button
                 size="sm"
@@ -185,6 +198,7 @@ export function QuestionList({
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
+            )}
           </div>
 
           <ul className="mt-3 space-y-1">
@@ -336,7 +350,8 @@ function EditQuestionDialog({
         ? [`/api/teacher/questions/${question.id}`, { ...common, points: draft.marks }]
         : [
             `/api/teacher/exams/${scope.examId}/questions/${question.id}`,
-            { ...common, marks: draft.marks },
+            // An empty chapter clears the tag; null would leave it unchanged.
+            { ...common, marks: draft.marks, chapter: draft.chapter.trim() },
           ];
 
     setSaving(true);
@@ -421,6 +436,23 @@ function EditQuestionDialog({
               />
             </div>
           </div>
+
+          {scope.kind === "exam" && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="eq-chapter">Chapter (optional)</Label>
+              <Input
+                id="eq-chapter"
+                placeholder="e.g. Unit 3: Cell Biology"
+                maxLength={150}
+                value={draft.chapter}
+                onChange={(e) => setDraft((d) => ({ ...d, chapter: e.target.value }))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Once this exam is published, tagged questions also go into the automatic exam for
+                their chapter.
+              </p>
+            </div>
+          )}
 
           <div className="grid gap-1.5">
             <Label htmlFor="eq-exp">Explanation (shown after grading)</Label>

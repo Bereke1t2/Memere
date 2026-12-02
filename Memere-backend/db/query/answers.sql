@@ -16,6 +16,13 @@ SELECT * FROM courses.answers
 WHERE question_id = $1
 ORDER BY order_index ASC, id ASC;
 
+-- ListAnswersByQuestionIDs is the batch form of ListAnswersByQuestion, with the
+-- same rule: server-internal only, never mapped onto a client DTO.
+-- name: ListAnswersByQuestionIDs :many
+SELECT * FROM courses.answers
+WHERE question_id = ANY(sqlc.arg('question_ids')::uuid[])
+ORDER BY question_id ASC, order_index ASC, id ASC;
+
 -- ListAnswersForClient renders options to the student. It omits is_correct at
 -- the SQL level, so the leak is structurally impossible in the generated struct.
 -- name: ListAnswersForClient :many

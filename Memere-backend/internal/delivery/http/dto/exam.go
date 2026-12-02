@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Bereke1t2/Memere/memere-backend/internal/domain/entity"
+	"github.com/Bereke1t2/Memere/memere-backend/internal/domain/repository"
 	"github.com/Bereke1t2/Memere/memere-backend/internal/usecase/exam"
 )
 
@@ -45,6 +46,7 @@ type AddExamQuestionRequest struct {
 	Explanation *string            `json:"explanation,omitempty"`
 	Subject     *string            `json:"subject,omitempty"`
 	Topic       *string            `json:"topic,omitempty"`
+	Chapter     *string            `json:"chapter,omitempty"`
 	Answers     []AddAnswerRequest `json:"answers,omitempty"`
 }
 
@@ -65,8 +67,10 @@ type ExamResponse struct {
 	PassMarks       int        `json:"pass_marks"`
 	Instructions    *string    `json:"instructions"`
 	IsPublished     bool       `json:"is_published"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	// Chapter is set only on an automatic chapter exam.
+	Chapter   *string   `json:"chapter,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // NewExamResponse maps an exam entity to its response.
@@ -82,9 +86,30 @@ func NewExamResponse(e *entity.Exam) ExamResponse {
 		PassMarks:       e.PassMarks,
 		Instructions:    e.Instructions,
 		IsPublished:     e.IsPublished,
+		Chapter:         e.Chapter,
 		CreatedAt:       e.CreatedAt,
 		UpdatedAt:       e.UpdatedAt,
 	}
+}
+
+// ExamSubjectResponse is one subject tile on the student exam hub.
+type ExamSubjectResponse struct {
+	Subject        string `json:"subject"`
+	FullExams      int    `json:"full_exams"`
+	ChapterExams   int    `json:"chapter_exams"`
+	CompletedExams int    `json:"completed_exams"`
+}
+
+// NewExamSubjectListResponse maps the hub's subject summaries.
+func NewExamSubjectListResponse(in []repository.ExamSubjectSummary) []ExamSubjectResponse {
+	out := make([]ExamSubjectResponse, len(in))
+	for i, s := range in {
+		out[i] = ExamSubjectResponse{
+			Subject: s.Subject, FullExams: s.FullExams,
+			ChapterExams: s.ChapterExams, CompletedExams: s.CompletedExams,
+		}
+	}
+	return out
 }
 
 // NewExamListResponse maps a page of exams (used for GET /mock-exams).
