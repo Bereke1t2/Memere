@@ -89,6 +89,7 @@ type AddInlineQuestionInput struct {
 	OrderIndex  int
 	Subject     *string
 	Topic       *string
+	Chapter     *string
 	Answers     []InlineAnswerInput
 }
 
@@ -100,6 +101,9 @@ func (s *Service) AddExamQuestion(ctx context.Context, actor *Actor, examID, que
 	if err != nil {
 		return nil, err
 	}
+	if isChapterExam(exam) {
+		return nil, errChapterExamManaged()
+	}
 	if marks <= 0 {
 		return nil, apperror.Validation(map[string]any{"marks": "must be positive"}, nil)
 	}
@@ -109,16 +113,10 @@ func (s *Service) AddExamQuestion(ctx context.Context, actor *Actor, examID, que
 		if err := s.exams.AddQuestion(ctx, eq); err != nil {
 			return err
 		}
-		links, err := s.exams.ListQuestions(ctx, examID)
-		if err != nil {
+		if err := s.retotal(ctx, exam); err != nil {
 			return err
 		}
-		total := 0
-		for _, l := range links {
-			total += l.Marks
-		}
-		exam.TotalMarks = total
-		return s.exams.Update(ctx, exam)
+		return s.resyncIfPublished(ctx, exam)
 	})
 	if err != nil {
 		return nil, err
@@ -131,6 +129,9 @@ func (s *Service) AddInlineExamQuestion(ctx context.Context, actor *Actor, examI
 	exam, err := s.loadOwnedExam(ctx, actor, examID)
 	if err != nil {
 		return nil, err
+	}
+	if isChapterExam(exam) {
+		return nil, errChapterExamManaged()
 	}
 	if in.Marks <= 0 {
 		return nil, apperror.Validation(map[string]any{"marks": "must be positive"}, nil)
@@ -155,6 +156,7 @@ func (s *Service) AddInlineExamQuestion(ctx context.Context, actor *Actor, examI
 		OrderIndex:  in.OrderIndex,
 		Subject:     in.Subject,
 		Topic:       in.Topic,
+		Chapter:     in.Chapter,
 	}
 	answers := make([]*entity.Answer, len(in.Answers))
 	for i, a := range in.Answers {
@@ -175,16 +177,10 @@ func (s *Service) AddInlineExamQuestion(ctx context.Context, actor *Actor, examI
 		if err := s.exams.AddQuestion(ctx, eq); err != nil {
 			return err
 		}
-		links, err := s.exams.ListQuestions(ctx, examID)
-		if err != nil {
+		if err := s.retotal(ctx, exam); err != nil {
 			return err
 		}
-		total := 0
-		for _, l := range links {
-			total += l.Marks
-		}
-		exam.TotalMarks = total
-		return s.exams.Update(ctx, exam)
+		return s.resyncIfPublished(ctx, exam)
 	})
 	if err != nil {
 		return nil, err
@@ -205,6 +201,17 @@ func (s *Service) UpdateExam(ctx context.Context, actor *Actor, examID uuid.UUID
 	exam, err := s.loadOwnedExam(ctx, actor, examID)
 	if err != nil {
 		return nil, err
+	}
+	before := *exam
+
+	if isChapterExam(exam) {
+		// Subject and grade define which questions a chapter exam holds.
+		if (in.Subject != nil && normText(*in.Subject) != normText(exam.Subject)) ||
+			(in.Grade != nil && *in.Grade != exam.Grade) {
+			return nil, apperror.Validation(map[string]any{
+				"subject": "the subject and grade of an automatic chapter exam cannot be changed",
+			}, nil)
+		}
 	}
 
 	if in.Title != nil {
@@ -229,7 +236,18 @@ func (s *Service) UpdateExam(ctx context.Context, actor *Actor, examID uuid.UUID
 	if details := validateExamInput(exam.Title, exam.Subject, exam.Grade, exam.DurationMinutes, exam.PassMarks, exam.TotalMarks, exam.Instructions); len(details) > 0 {
 		return nil, apperror.Validation(details, nil)
 	}
-	if err := s.exams.Update(ctx, exam); err != nil {
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.exams.Update(ctx, exam); err != nil {
+			return err
+		}
+		// A published exam that moves to another subject or grade leaves one
+		// group's chapter exams and joins another's, so both are rebuilt.
+		if !exam.IsPublished || (chapterGroupOf(&before) == chapterGroupOf(exam) && before.Subject == exam.Subject) {
+			return nil
+		}
+		return s.resyncChapters(ctx, &before, exam)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return exam, nil
@@ -251,7 +269,13 @@ func (s *Service) setPublished(ctx context.Context, actor *Actor, examID uuid.UU
 		return nil, err
 	}
 	exam.IsPublished = published
-	if err := s.exams.Update(ctx, exam); err != nil {
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.exams.Update(ctx, exam); err != nil {
+			return err
+		}
+		return s.resyncChapters(ctx, exam)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return exam, nil
@@ -259,10 +283,19 @@ func (s *Service) setPublished(ctx context.Context, actor *Actor, examID uuid.UU
 
 // DeleteExam soft-deletes an exam the actor owns.
 func (s *Service) DeleteExam(ctx context.Context, actor *Actor, examID uuid.UUID) error {
-	if _, err := s.loadOwnedExam(ctx, actor, examID); err != nil {
+	exam, err := s.loadOwnedExam(ctx, actor, examID)
+	if err != nil {
 		return err
 	}
-	return s.exams.Delete(ctx, examID)
+	return s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.exams.Delete(ctx, examID); err != nil {
+			return err
+		}
+		if !exam.IsPublished {
+			return nil
+		}
+		return s.resyncChapters(ctx, exam)
+	})
 }
 
 // ListExams returns exams matching the filter. Non-privileged callers

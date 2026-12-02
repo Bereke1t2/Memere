@@ -2,6 +2,7 @@ package exam
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -38,6 +39,7 @@ type AuthoredQuestion struct {
 	OrderIndex  int
 	Subject     *string
 	Topic       *string
+	Chapter     *string
 	Answers     []AuthoredAnswer
 }
 
@@ -59,6 +61,7 @@ type UpdateExamQuestionInput struct {
 	OrderIndex  *int
 	Subject     *string
 	Topic       *string
+	Chapter     *string
 	Answers     []InlineAnswerInput
 }
 
@@ -101,6 +104,7 @@ func (s *Service) GetExamForAuthoring(ctx context.Context, actor *Actor, examID 
 			OrderIndex:  link.OrderIndex,
 			Subject:     q.Subject,
 			Topic:       q.Topic,
+			Chapter:     q.Chapter,
 			Answers:     opts,
 		})
 	}
@@ -118,6 +122,9 @@ func (s *Service) UpdateExamQuestion(ctx context.Context, actor *Actor, examID, 
 	}
 	if s.questions == nil {
 		return nil, apperror.Internal(nil)
+	}
+	if isChapterExam(exam) {
+		return nil, errChapterExamManaged()
 	}
 
 	// The link row is the proof that this question belongs to THIS exam. Without
@@ -146,6 +153,14 @@ func (s *Service) UpdateExamQuestion(ctx context.Context, actor *Actor, examID, 
 	}
 	if in.Topic != nil {
 		question.Topic = in.Topic
+	}
+	if in.Chapter != nil {
+		// An empty chapter clears the tag.
+		if c := strings.Join(strings.Fields(*in.Chapter), " "); c != "" {
+			question.Chapter = &c
+		} else {
+			question.Chapter = nil
+		}
 	}
 	if in.OrderIndex != nil {
 		link.OrderIndex = *in.OrderIndex
@@ -184,7 +199,10 @@ func (s *Service) UpdateExamQuestion(ctx context.Context, actor *Actor, examID, 
 		if err := s.exams.UpdateQuestionLink(ctx, link); err != nil {
 			return err
 		}
-		return s.retotal(ctx, exam)
+		if err := s.retotal(ctx, exam); err != nil {
+			return err
+		}
+		return s.resyncIfPublished(ctx, exam)
 	})
 	if err != nil {
 		return nil, err
@@ -203,6 +221,7 @@ func (s *Service) UpdateExamQuestion(ctx context.Context, actor *Actor, examID, 
 		OrderIndex:  link.OrderIndex,
 		Subject:     question.Subject,
 		Topic:       question.Topic,
+		Chapter:     question.Chapter,
 		Answers:     opts,
 	}, nil
 }
@@ -215,6 +234,9 @@ func (s *Service) RemoveExamQuestion(ctx context.Context, actor *Actor, examID, 
 	if err != nil {
 		return nil, err
 	}
+	if isChapterExam(exam) {
+		return nil, errChapterExamManaged()
+	}
 	if _, err := s.findLink(ctx, examID, questionID); err != nil {
 		return nil, err
 	}
@@ -223,7 +245,10 @@ func (s *Service) RemoveExamQuestion(ctx context.Context, actor *Actor, examID, 
 		if err := s.exams.RemoveQuestion(ctx, examID, questionID); err != nil {
 			return err
 		}
-		return s.retotal(ctx, exam)
+		if err := s.retotal(ctx, exam); err != nil {
+			return err
+		}
+		return s.resyncIfPublished(ctx, exam)
 	})
 	if err != nil {
 		return nil, err
@@ -235,8 +260,12 @@ func (s *Service) RemoveExamQuestion(ctx context.Context, actor *Actor, examID, 
 // match the given id sequence. Every linked question must appear exactly once,
 // so a stale client list cannot silently drop one from the order.
 func (s *Service) ReorderExamQuestions(ctx context.Context, actor *Actor, examID uuid.UUID, ordered []uuid.UUID) error {
-	if _, err := s.loadOwnedExam(ctx, actor, examID); err != nil {
+	exam, err := s.loadOwnedExam(ctx, actor, examID)
+	if err != nil {
 		return err
+	}
+	if isChapterExam(exam) {
+		return errChapterExamManaged()
 	}
 
 	links, err := s.exams.ListQuestions(ctx, examID)
@@ -270,7 +299,7 @@ func (s *Service) ReorderExamQuestions(ctx context.Context, actor *Actor, examID
 				return err
 			}
 		}
-		return nil
+		return s.resyncIfPublished(ctx, exam)
 	})
 }
 
@@ -287,6 +316,15 @@ func (s *Service) findLink(ctx context.Context, examID, questionID uuid.UUID) (*
 		}
 	}
 	return nil, apperror.NotFound("question is not part of this exam", nil)
+}
+
+// resyncIfPublished rebuilds the chapter exams fed by exam after a change to
+// its questions. A draft feeds no chapter exam, so nothing needs rebuilding.
+func (s *Service) resyncIfPublished(ctx context.Context, exam *entity.Exam) error {
+	if !exam.IsPublished {
+		return nil
+	}
+	return s.resyncChapters(ctx, exam)
 }
 
 // retotal re-derives exam.TotalMarks from the current link rows and persists it.
