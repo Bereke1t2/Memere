@@ -10,12 +10,17 @@ class ListMockExamsParams {
     this.after,
     this.subject,
     this.grade,
+    this.kind,
   });
 
   final int limit;
   final String? after;
   final String? subject;
   final int? grade;
+
+  /// `full` for full mock exams only, `chapter` for chapter exams only, null
+  /// for both.
+  final String? kind;
 }
 
 class ListMockExamsUseCase {
@@ -31,6 +36,7 @@ class ListMockExamsUseCase {
       after: params.after,
       subject: params.subject,
       grade: params.grade,
+      kind: params.kind,
     );
   }
 }

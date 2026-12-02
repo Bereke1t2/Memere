@@ -10,6 +10,7 @@ class MockExamEntity {
     required this.passMarks,
     this.instructions,
     required this.isPublished,
+    this.chapter,
     this.createdAt,
     this.updatedAt,
   });
@@ -24,6 +25,10 @@ class MockExamEntity {
   final int passMarks;
   final String? instructions;
   final bool isPublished;
+
+  /// Set only on an automatic chapter exam: the platform builds one per
+  /// chapter from the chapter-tagged questions of a subject's published exams.
+  final String? chapter;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -35,6 +40,11 @@ class MockExamEntity {
     if (hours > 0) return '${hours}h';
     return '${minutes}m';
   }
+
+  bool get isChapterExam => chapter != null && chapter!.trim().isNotEmpty;
+
+  /// The chapter name for a chapter exam, the exam title otherwise.
+  String get displayTitle => isChapterExam ? chapter!.trim() : title;
 
   String get marksLabel => '$totalMarks marks · pass $passMarks';
 }

@@ -7,6 +7,7 @@ import '../../domain/entities/exam_attempt_analytics_entity.dart';
 import '../../domain/entities/exam_attempt_entity.dart';
 import '../../domain/entities/exam_attempt_history_entity.dart';
 import '../../domain/entities/exam_result_entity.dart';
+import '../../domain/entities/exam_subject_entity.dart';
 import '../../domain/entities/mock_exam_entity.dart';
 import '../../domain/entities/paginated_mock_exams_entity.dart';
 import '../../domain/repositories/exam_repository.dart';
@@ -17,7 +18,8 @@ class ExamRepositoryImpl implements ExamRepository {
   final ExamRemoteDataSource _remoteDataSource;
 
   @override
-  Future<Either<Failure, List<MockExamEntity>>> listExamsByCourse(String courseId) async {
+  Future<Either<Failure, List<MockExamEntity>>> listExamsByCourse(
+      String courseId) async {
     try {
       final exams = await _remoteDataSource.listExamsByCourse(courseId);
       return Right(exams);
@@ -34,6 +36,7 @@ class ExamRepositoryImpl implements ExamRepository {
     String? after,
     String? subject,
     int? grade,
+    String? kind,
   }) async {
     try {
       final page = await _remoteDataSource.listMockExams(
@@ -41,8 +44,22 @@ class ExamRepositoryImpl implements ExamRepository {
         after: after,
         subject: subject,
         grade: grade,
+        kind: kind,
       );
       return Right(page);
+    } on DioException catch (e) {
+      return Left(ServerFailure.fromDioError(e));
+    } catch (e) {
+      return Left(UnknownFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<ExamSubjectEntity>>> listExamSubjects({
+    int? grade,
+  }) async {
+    try {
+      return Right(await _remoteDataSource.listExamSubjects(grade: grade));
     } on DioException catch (e) {
       return Left(ServerFailure.fromDioError(e));
     } catch (e) {
