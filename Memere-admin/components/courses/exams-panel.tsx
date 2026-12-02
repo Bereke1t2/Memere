@@ -39,6 +39,7 @@ import {
   type ExamStats,
 } from "@/lib/api/schemas";
 import { GRADE_OPTIONS, formatGrade } from "@/lib/format";
+import { SUBJECT_LIST_ID, SubjectOptions } from "@/components/subject-options";
 
 interface ExamsPanelProps {
   courseId: string;
@@ -184,7 +185,8 @@ function AddExamQuestionDialog({
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <Label htmlFor="eq-sub">Subject (optional)</Label>
-                <Input id="eq-sub" placeholder="Subject" {...register("subject")} />
+                <Input id="eq-sub" list={SUBJECT_LIST_ID} placeholder="Subject" {...register("subject")} />
+                <SubjectOptions />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="eq-top">Topic (optional)</Label>
@@ -327,7 +329,8 @@ function EditExamDialog({
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <Label htmlFor="ed-ex-sub">Subject</Label>
-                <Input id="ed-ex-sub" placeholder="Mathematics" {...register("subject")} />
+                <Input id="ed-ex-sub" list={SUBJECT_LIST_ID} placeholder="Mathematics" {...register("subject")} />
+                <SubjectOptions />
                 {errors.subject && <p className="text-xs text-destructive">{errors.subject.message}</p>}
               </div>
               <div className="grid gap-1.5">
@@ -671,7 +674,8 @@ export function ExamsPanel({ courseId, exams, canEdit = true }: ExamsPanelProps)
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <Label htmlFor="ex-sub">Subject</Label>
-                <Input id="ex-sub" placeholder="Mathematics" {...register("subject")} />
+                <Input id="ex-sub" list={SUBJECT_LIST_ID} placeholder="Mathematics" {...register("subject")} />
+                <SubjectOptions />
                 {errors.subject && <p className="text-xs text-destructive">{errors.subject.message}</p>}
               </div>
               <div className="grid gap-1.5">

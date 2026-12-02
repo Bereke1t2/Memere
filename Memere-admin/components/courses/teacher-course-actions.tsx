@@ -47,6 +47,7 @@ import {
 } from "@/lib/api/schemas";
 import { GRADE_OPTIONS } from "@/lib/format";
 import { TeacherThumbnailDialog } from "./teacher-thumbnail-dialog";
+import { SUBJECT_LIST_ID, SubjectOptions } from "@/components/subject-options";
 
 interface TeacherCourseActionsProps {
   course: Course;
@@ -267,7 +268,8 @@ export function TeacherCourseActions({ course }: TeacherCourseActionsProps) {
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <Label htmlFor="edit-subject">Subject</Label>
-                <Input id="edit-subject" {...register("subject")} />
+                <Input id="edit-subject" list={SUBJECT_LIST_ID} {...register("subject")} />
+                <SubjectOptions />
                 {errors.subject && (
                   <p className="text-xs text-destructive">
                     {errors.subject.message}

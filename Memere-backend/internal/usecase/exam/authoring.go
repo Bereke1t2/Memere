@@ -52,6 +52,7 @@ func (s *Service) CreateExam(ctx context.Context, actor *Actor, in CreateExamInp
 	if err := s.authorizeExamScope(ctx, actor, in.CourseID); err != nil {
 		return nil, err
 	}
+	in.Subject = entity.NormalizeSubject(in.Subject)
 	if details := validateExamInput(in.Title, in.Subject, in.Grade, in.DurationMinutes, in.PassMarks, 0, in.Instructions); len(details) > 0 {
 		return nil, apperror.Validation(details, nil)
 	}
@@ -154,7 +155,7 @@ func (s *Service) AddInlineExamQuestion(ctx context.Context, actor *Actor, examI
 		Points:      in.Marks,
 		Explanation: in.Explanation,
 		OrderIndex:  in.OrderIndex,
-		Subject:     in.Subject,
+		Subject:     entity.NormalizeSubjectPtr(in.Subject),
 		Topic:       in.Topic,
 		Chapter:     in.Chapter,
 	}
@@ -203,6 +204,10 @@ func (s *Service) UpdateExam(ctx context.Context, actor *Actor, examID uuid.UUID
 		return nil, err
 	}
 	before := *exam
+	if in.Subject != nil {
+		subject := entity.NormalizeSubject(*in.Subject)
+		in.Subject = &subject
+	}
 
 	if isChapterExam(exam) {
 		// Subject and grade define which questions a chapter exam holds.

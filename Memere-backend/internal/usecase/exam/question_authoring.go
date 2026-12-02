@@ -149,7 +149,7 @@ func (s *Service) UpdateExamQuestion(ctx context.Context, actor *Actor, examID, 
 		question.Explanation = in.Explanation
 	}
 	if in.Subject != nil {
-		question.Subject = in.Subject
+		question.Subject = entity.NormalizeSubjectPtr(in.Subject)
 	}
 	if in.Topic != nil {
 		question.Topic = in.Topic

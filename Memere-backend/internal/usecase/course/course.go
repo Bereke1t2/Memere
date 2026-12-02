@@ -93,6 +93,7 @@ func (s *Service) CreateCourse(ctx context.Context, actor *Actor, in CreateCours
 	if !actor.isTeacherOrAdmin() {
 		return nil, apperror.Forbidden("only teachers may create courses", nil)
 	}
+	in.Subject = entity.NormalizeSubject(in.Subject)
 	if err := validateCourseInput(in); err != nil {
 		return nil, err
 	}
@@ -230,8 +231,9 @@ func (s *Service) UpdateCourse(ctx context.Context, actor *Actor, id uuid.UUID, 
 		c.ShortDescription = in.ShortDescription
 	}
 	if in.Subject != nil {
-		v.Required("subject", *in.Subject)
-		c.Subject = *in.Subject
+		subject := entity.NormalizeSubject(*in.Subject)
+		v.Required("subject", subject)
+		c.Subject = subject
 	}
 	if in.Grade != nil {
 		v.InRange("grade", *in.Grade, minGrade, maxGrade)

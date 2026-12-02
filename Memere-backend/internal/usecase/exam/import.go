@@ -99,7 +99,7 @@ func (s *Service) ImportExam(ctx context.Context, actor *Actor, in ImportExamInp
 				Points:      qIn.Marks,
 				Explanation: qIn.Explanation,
 				OrderIndex:  i,
-				Subject:     qIn.Subject,
+				Subject:     entity.NormalizeSubjectPtr(qIn.Subject),
 				Topic:       qIn.Topic,
 				Chapter:     qIn.Chapter,
 			}

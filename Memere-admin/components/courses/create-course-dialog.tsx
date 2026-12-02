@@ -19,6 +19,7 @@ import {
 import { clientAction } from "@/lib/client-action";
 import { CreateCourseInputSchema, type CreateCourseInput } from "@/lib/api/schemas";
 import { GRADE_OPTIONS } from "@/lib/format";
+import { SUBJECT_LIST_ID, SubjectOptions } from "@/components/subject-options";
 
 export function CreateCourseDialog() {
   const [open, setOpen] = useState(false);
@@ -118,7 +119,8 @@ export function CreateCourseDialog() {
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <Label htmlFor="subject">Subject</Label>
-                <Input id="subject" placeholder="e.g. Mathematics" {...register("subject")} />
+                <Input id="subject" list={SUBJECT_LIST_ID} placeholder="e.g. Mathematics" {...register("subject")} />
+                <SubjectOptions />
                 {errors.subject && <p className="text-xs text-destructive">{errors.subject.message}</p>}
               </div>
               <div className="grid gap-1.5">

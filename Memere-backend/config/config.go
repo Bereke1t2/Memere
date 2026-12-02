@@ -96,6 +96,13 @@ type DBConfig struct {
 	// implicit prepared statements pgx caches by default, so the driver must use
 	// the simple query protocol. Leave false for a direct endpoint.
 	Pooled bool `envconfig:"DB_POOLED" default:"false"`
+
+	// MigrateOnStart makes the API apply pending migrations before serving:
+	// "true" or "false", or empty for the default, which is on in production
+	// only (see Config.ShouldMigrateOnStart). MigrateURL optionally points
+	// migrations at a different (direct) endpoint; see database.MigrationDSN.
+	MigrateOnStart string `envconfig:"MIGRATE_ON_START" default:""`
+	MigrateURL     string `envconfig:"DATABASE_MIGRATE_URL" default:""`
 }
 
 // DSN builds a connection URL for pgx, using URL directly when set.
@@ -444,4 +451,18 @@ func joinErrs(errs []string) string {
 		b.WriteString(e)
 	}
 	return b.String()
+}
+
+// ShouldMigrateOnStart reports whether the API applies pending migrations at
+// startup. MIGRATE_ON_START wins when set; otherwise it is on in production,
+// so a deploy can never run ahead of its schema, and off elsewhere, so a local
+// run pointed at a shared database never migrates it by accident.
+func (c *Config) ShouldMigrateOnStart() bool {
+	switch strings.ToLower(strings.TrimSpace(c.DB.MigrateOnStart)) {
+	case "true", "1", "yes":
+		return true
+	case "false", "0", "no":
+		return false
+	}
+	return c.App.Env == "production"
 }
