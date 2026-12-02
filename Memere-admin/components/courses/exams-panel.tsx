@@ -588,6 +588,11 @@ export function ExamsPanel({ courseId, exams, canEdit = true }: ExamsPanelProps)
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="font-medium text-sm">{exam.title}</p>
+                    {exam.chapter && (
+                      <Badge variant="outline" className="text-xs">
+                        Chapter exam
+                      </Badge>
+                    )}
                     <Badge variant={exam.is_published ? "default" : "secondary"} className="text-xs">
                       {exam.is_published ? "Published" : "Draft"}
                     </Badge>

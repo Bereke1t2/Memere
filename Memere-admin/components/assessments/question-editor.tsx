@@ -88,9 +88,12 @@ function toDraft(q: AuthoredQuestion): Draft {
 export function QuestionList({
   scope,
   questions,
+  readOnly = false,
 }: {
   scope: Scope;
   questions: AuthoredQuestion[];
+  /** Hides editing, reordering and removal, e.g. for an automatic chapter exam. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<AuthoredQuestion | null>(null);
@@ -125,7 +128,9 @@ export function QuestionList({
   if (questions.length === 0) {
     return (
       <div className="rounded-md border border-dashed py-10 text-center text-sm text-muted-foreground">
-        No questions yet. Add one, or import a whole set from a file.
+        {readOnly
+          ? "No questions yet. Questions appear here once a published exam has questions tagged with this chapter."
+          : "No questions yet. Add one, or import a whole set from a file."}
       </div>
     );
   }
@@ -154,6 +159,7 @@ export function QuestionList({
               </div>
             </div>
 
+            {!readOnly && (
             <div className="flex shrink-0 items-center gap-1">
               <Button
                 size="sm"
@@ -192,6 +198,7 @@ export function QuestionList({
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
+            )}
           </div>
 
           <ul className="mt-3 space-y-1">

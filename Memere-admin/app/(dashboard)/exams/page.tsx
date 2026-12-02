@@ -67,7 +67,14 @@ export default async function ExamsPage() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium">{exam.title}</p>
+                  <p className="text-sm font-medium">
+                    {exam.title}
+                    {exam.chapter && (
+                      <Badge variant="outline" className="ml-2 align-middle text-xs">
+                        Chapter exam
+                      </Badge>
+                    )}
+                  </p>
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     {exam.subject && <span>{exam.subject}</span>}
                     {exam.grade != null && <span>{formatGrade(exam.grade)}</span>}
