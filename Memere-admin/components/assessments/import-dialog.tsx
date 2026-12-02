@@ -19,6 +19,7 @@ import {
 import { clientAction } from "@/lib/client-action";
 import { parseImportFile, resolvePreviewAnswers, ParseError, type ParseResult } from "@/lib/import/parse";
 import type { ImportDocument, ImportDuplicateReport, ImportResult } from "@/lib/api/schemas";
+import { SUBJECT_LIST_ID, SubjectOptions } from "@/components/subject-options";
 
 /**
  * Upload-and-import flow for a whole quiz or exam.
@@ -477,10 +478,12 @@ export function ImportAssessmentDialog({
                         <Label htmlFor="imp-subject" className="text-xs">Subject</Label>
                         <Input
                           id="imp-subject"
+                  list={SUBJECT_LIST_ID}
                           placeholder="e.g. Biology"
                           value={header.subject}
                           onChange={(e) => setHeader((h) => ({ ...h, subject: e.target.value }))}
                         />
+                <SubjectOptions />
                       </div>
                       <div className="grid gap-1.5">
                         <Label htmlFor="imp-grade" className="text-xs">Grade</Label>

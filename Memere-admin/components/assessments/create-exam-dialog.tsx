@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import { clientAction } from "@/lib/client-action";
 import type { Exam } from "@/lib/api/schemas";
+import { SUBJECT_LIST_ID, SubjectOptions } from "@/components/subject-options";
 
 /**
  * Creates an exam from the top-level Exams page.
@@ -122,10 +123,12 @@ export function CreateExamDialog({
                 <Label htmlFor="ne-subject">Subject</Label>
                 <Input
                   id="ne-subject"
+                  list={SUBJECT_LIST_ID}
                   placeholder="e.g. Physics"
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                 />
+                <SubjectOptions />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="ne-grade">Grade (1–13)</Label>

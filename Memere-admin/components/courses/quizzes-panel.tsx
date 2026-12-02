@@ -37,6 +37,7 @@ import {
   type Quiz,
   type Lesson,
 } from "@/lib/api/schemas";
+import { SUBJECT_LIST_ID, SubjectOptions } from "@/components/subject-options";
 
 interface QuizzesPanelProps {
   courseId: string;
@@ -169,7 +170,8 @@ function AddQuestionDialog({
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <Label htmlFor="q-sub">Subject (optional)</Label>
-                <Input id="q-sub" placeholder="e.g. Physics" {...register("subject")} />
+                <Input id="q-sub" list={SUBJECT_LIST_ID} placeholder="e.g. Physics" {...register("subject")} />
+                <SubjectOptions />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="q-top">Topic (optional)</Label>
