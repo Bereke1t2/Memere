@@ -249,6 +249,7 @@ func questionFromRow(row sqlcgen.CoursesQuestion) *entity.Question {
 		OrderIndex:  int(row.OrderIndex),
 		Subject:     row.Subject,
 		Topic:       row.Topic,
+		Chapter:     row.Chapter,
 		CreatedAt:   fromPgTimestamptzValue(row.CreatedAt),
 		UpdatedAt:   fromPgTimestamptzValue(row.UpdatedAt),
 	}

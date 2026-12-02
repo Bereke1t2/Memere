@@ -41,6 +41,7 @@ func (r *QuestionRepo) Create(ctx context.Context, q *entity.Question, answers [
 		OrderIndex:  int32(q.OrderIndex),
 		Subject:     q.Subject,
 		Topic:       q.Topic,
+		Chapter:     q.Chapter,
 	})
 	if err != nil {
 		return apperror.Internal(err)
@@ -110,6 +111,7 @@ func (r *QuestionRepo) Update(ctx context.Context, q *entity.Question) error {
 		OrderIndex:  int32(q.OrderIndex),
 		Subject:     q.Subject,
 		Topic:       q.Topic,
+		Chapter:     q.Chapter,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -139,6 +141,7 @@ func (r *QuestionRepo) UpdateWithAnswers(ctx context.Context, q *entity.Question
 		OrderIndex:  int32(q.OrderIndex),
 		Subject:     q.Subject,
 		Topic:       q.Topic,
+		Chapter:     q.Chapter,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
