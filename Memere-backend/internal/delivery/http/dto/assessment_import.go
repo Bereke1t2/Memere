@@ -101,6 +101,47 @@ type ImportResponse struct {
 	TotalMarks    *int      `json:"total_marks,omitempty"`
 }
 
+// ImportDuplicateQuestionResponse is one uploaded question that already exists.
+type ImportDuplicateQuestionResponse struct {
+	Index     int       `json:"index"`
+	ExamID    uuid.UUID `json:"exam_id"`
+	ExamTitle string    `json:"exam_title"`
+}
+
+// ImportDuplicateExamResponse is an existing exam holding uploaded questions.
+type ImportDuplicateExamResponse struct {
+	ID               uuid.UUID `json:"id"`
+	Title            string    `json:"title"`
+	MatchedQuestions int       `json:"matched_questions"`
+}
+
+// ImportDuplicateReportResponse is the body of POST /exams/import/check.
+type ImportDuplicateReportResponse struct {
+	TotalQuestions int                               `json:"total_questions"`
+	DuplicateCount int                               `json:"duplicate_count"`
+	AllDuplicate   bool                              `json:"all_duplicate"`
+	Exams          []ImportDuplicateExamResponse     `json:"existing_exams"`
+	Questions      []ImportDuplicateQuestionResponse `json:"duplicate_questions"`
+}
+
+// NewImportDuplicateReportResponse maps the usecase report to its response.
+func NewImportDuplicateReportResponse(r *exam.DuplicateReport) ImportDuplicateReportResponse {
+	out := ImportDuplicateReportResponse{
+		TotalQuestions: r.TotalQuestions,
+		DuplicateCount: len(r.Duplicates),
+		AllDuplicate:   r.AllDuplicate,
+		Exams:          make([]ImportDuplicateExamResponse, len(r.Exams)),
+		Questions:      make([]ImportDuplicateQuestionResponse, len(r.Duplicates)),
+	}
+	for i, e := range r.Exams {
+		out.Exams[i] = ImportDuplicateExamResponse{ID: e.ID, Title: e.Title, MatchedQuestions: e.MatchedQuestions}
+	}
+	for i, d := range r.Duplicates {
+		out.Questions[i] = ImportDuplicateQuestionResponse{Index: d.Index, ExamID: d.ExamID, ExamTitle: d.ExamTitle}
+	}
+	return out
+}
+
 // ToQuizImport validates the document as a quiz import and converts it to the
 // usecase input. Errors are returned as a validation map keyed by the offending
 // path (e.g. "questions[3].correct") so an author can fix their file directly.

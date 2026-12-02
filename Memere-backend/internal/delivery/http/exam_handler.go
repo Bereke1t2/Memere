@@ -559,6 +559,29 @@ func (h *ExamHandler) Unpublish(c *gin.Context) {
 	respondJSON(c, http.StatusOK, &resp)
 }
 
+// CheckImportDuplicates handles POST /exams/import/check → 200: reports which
+// questions of an import document already exist in the destination, writing
+// nothing. The admin panel calls it while showing the import preview.
+func (h *ExamHandler) CheckImportDuplicates(c *gin.Context) {
+	var req dto.ImportRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, apperror.BadRequest("invalid import document", err))
+		return
+	}
+	in, err := req.ToExamImport()
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	report, err := h.svc.CheckImportDuplicates(c.Request.Context(), examActor(c), in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	resp := dto.NewImportDuplicateReportResponse(report)
+	respondJSON(c, http.StatusOK, &resp)
+}
+
 // ImportExam handles POST /exams/import → 201: a whole exam and its question
 // set from one uploaded document, created atomically with a derived total_marks.
 func (h *ExamHandler) ImportExam(c *gin.Context) {
