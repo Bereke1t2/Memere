@@ -32,6 +32,9 @@ func (s *Service) ImportExam(ctx context.Context, actor *Actor, in ImportExamInp
 	if s.questions == nil {
 		return nil, 0, apperror.Internal(nil)
 	}
+	if err := s.authorizeExamScope(ctx, actor, in.Exam.CourseID); err != nil {
+		return nil, 0, err
+	}
 	if len(in.Questions) == 0 {
 		return nil, 0, apperror.Validation(map[string]any{
 			"questions": "must contain at least one question",
@@ -68,8 +71,19 @@ func (s *Service) ImportExam(ctx context.Context, actor *Actor, in ImportExamInp
 		}, nil)
 	}
 
+	// Re-uploading a file that is already on the platform is refused outright.
+	// A file that only partly overlaps is allowed: the author has seen the
+	// overlap in the import preview (CheckImportDuplicates) and chose to go on.
+	dups, err := s.findDuplicates(ctx, in.Exam.CourseID, in.Questions)
+	if err != nil {
+		return nil, 0, err
+	}
+	if dups.AllDuplicate {
+		return nil, 0, duplicateImportError(dups)
+	}
+
 	var created *entity.Exam
-	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		exam, err := s.CreateExam(ctx, actor, in.Exam)
 		if err != nil {
 			return err
@@ -87,6 +101,7 @@ func (s *Service) ImportExam(ctx context.Context, actor *Actor, in ImportExamInp
 				OrderIndex:  i,
 				Subject:     qIn.Subject,
 				Topic:       qIn.Topic,
+				Chapter:     qIn.Chapter,
 			}
 			answers := make([]*entity.Answer, len(qIn.Answers))
 			for j, a := range qIn.Answers {
