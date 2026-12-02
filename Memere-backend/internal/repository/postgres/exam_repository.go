@@ -67,6 +67,7 @@ func (r *ExamRepo) List(ctx context.Context, filter repository.ExamFilter, curso
 	params := sqlcgen.ListExamsParams{
 		Subject:     filter.Subject,
 		IsPublished: filter.IsPublished,
+		IsChapter:   filter.IsChapter,
 		RowLimit:    int32(limit + 1),
 	}
 	if filter.Grade != nil {

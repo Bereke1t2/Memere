@@ -36,6 +36,15 @@ type QuestionTextMatch struct {
 	ExamTitle  string
 }
 
+// ExamSubjectSummary is one subject on the student exam hub: how many full
+// exams and chapter exams are open, and how many the student has completed.
+type ExamSubjectSummary struct {
+	Subject        string
+	FullExams      int
+	ChapterExams   int
+	CompletedExams int
+}
+
 // ExamBankRepository holds the cross-exam reads used by duplicate-import
 // detection and chapter-exam building. Results carry is_correct (through
 // ListAnswersByQuestions) and are server-internal only.
@@ -52,4 +61,7 @@ type ExamBankRepository interface {
 	// ListChapterSourceQuestions returns every chapter-tagged question of the
 	// group's published, hand-authored exams, in source order.
 	ListChapterSourceQuestions(ctx context.Context, g ChapterGroup) ([]ChapterSourceQuestion, error)
+	// ListPublishedSubjects summarizes the published exams per subject, with
+	// completion counts for studentID (nil for a guest). grade nil = all grades.
+	ListPublishedSubjects(ctx context.Context, studentID *uuid.UUID, grade *int) ([]ExamSubjectSummary, error)
 }

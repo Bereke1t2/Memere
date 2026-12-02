@@ -100,3 +100,25 @@ func (r *ExamRepo) ListChapterSourceQuestions(ctx context.Context, g repository.
 	}
 	return out, nil
 }
+
+func (r *ExamRepo) ListPublishedSubjects(ctx context.Context, studentID *uuid.UUID, grade *int) ([]repository.ExamSubjectSummary, error) {
+	params := sqlcgen.ListPublishedExamSubjectsParams{StudentID: toPgUUIDPtr(studentID)}
+	if grade != nil {
+		g := int32(*grade)
+		params.Grade = &g
+	}
+	rows, err := queriesFor(ctx, r.q).ListPublishedExamSubjects(ctx, params)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	out := make([]repository.ExamSubjectSummary, len(rows))
+	for i, row := range rows {
+		out[i] = repository.ExamSubjectSummary{
+			Subject:        row.Subject,
+			FullExams:      int(row.FullExams),
+			ChapterExams:   int(row.ChapterExams),
+			CompletedExams: int(row.CompletedExams),
+		}
+	}
+	return out, nil
+}

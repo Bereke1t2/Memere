@@ -268,3 +268,17 @@ func truncateRunes(s string, n int) string {
 	}
 	return strings.TrimSpace(string(r[:n]))
 }
+
+// ListExamSubjects summarizes the published exams per subject for the student
+// exam hub, counting what the actor (nil for a guest) has completed.
+func (s *Service) ListExamSubjects(ctx context.Context, actor *Actor, grade *int) ([]repository.ExamSubjectSummary, error) {
+	if s.bank == nil {
+		return []repository.ExamSubjectSummary{}, nil
+	}
+	var studentID *uuid.UUID
+	if actor != nil {
+		id := actor.UserID
+		studentID = &id
+	}
+	return s.bank.ListPublishedSubjects(ctx, studentID, grade)
+}

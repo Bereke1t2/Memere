@@ -263,6 +263,7 @@ func NewRouter(deps Deps) *gin.Engine {
 	mockExams := v1.Group("/mock-exams")
 	{
 		mockExams.GET("", optionalAuth, deps.Exams.ListMockExams)
+		mockExams.GET("/subjects", optionalAuth, deps.Exams.ListExamSubjects)
 		mockExams.POST("/:id/start", optionalAuth, deps.Exams.Start)
 		mockExams.GET("/:id/attempts", optionalAuth, deps.Exams.ListMyAttempts)
 		// Offline download: full exam WITH answer keys + duration, for on-device

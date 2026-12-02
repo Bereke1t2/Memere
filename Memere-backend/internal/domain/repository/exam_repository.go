@@ -14,6 +14,9 @@ type ExamFilter struct {
 	Subject     *string
 	Grade       *int
 	IsPublished *bool
+	// IsChapter keeps only automatic chapter exams (true) or only full exams
+	// (false).
+	IsChapter *bool
 }
 
 // ExamWithQuestions is an exam and its assembled question set, answer keys

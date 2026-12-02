@@ -209,6 +209,33 @@ func TestChapterExamsAndDuplicateImports(t *testing.T) {
 	if len(after) != len(before) || after["Unit 1"].ID != before["Unit 1"].ID || !after["Unit 1"].IsPublished {
 		t.Fatalf("republish should reuse and republish chapter exams")
 	}
+
+	// 10. The hub summary and the kind filter see one full exam (B) and two
+	// chapter exams for this subject.
+	grade := 12
+	subjects, err := svc.ListExamSubjects(ctx, nil, &grade)
+	if err != nil {
+		t.Fatalf("ListExamSubjects: %v", err)
+	}
+	var found *repository.ExamSubjectSummary
+	for i := range subjects {
+		if subjects[i].Subject == subject {
+			found = &subjects[i]
+		}
+	}
+	if found == nil || found.FullExams != 1 || found.ChapterExams != 2 || found.CompletedExams != 0 {
+		t.Fatalf("subject summary wrong: %+v", found)
+	}
+	isChapter := true
+	chapterList, _, err := examRepo.List(ctx, repository.ExamFilter{Subject: &subject, IsChapter: &isChapter}, nil, 50)
+	if err != nil || len(chapterList) != 2 {
+		t.Fatalf("kind=chapter filter: got %d err=%v", len(chapterList), err)
+	}
+	isChapter = false
+	fullList, _, err := examRepo.List(ctx, repository.ExamFilter{Subject: &subject, IsChapter: &isChapter}, nil, 50)
+	if err != nil || len(fullList) != 1 || fullList[0].ID != examB.ID {
+		t.Fatalf("kind=full filter: got %d err=%v", len(fullList), err)
+	}
 }
 
 func keys(m map[string]*entity.Exam) []string {
