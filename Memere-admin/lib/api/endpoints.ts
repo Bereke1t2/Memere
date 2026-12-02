@@ -25,6 +25,7 @@ import {
   AuthoredExamSchema,
   AuthoredQuestionSchema,
   ImportResultSchema,
+  ImportDuplicateReportSchema,
   ExamSchema,
   ExamListResponseSchema,
   ExamStatsSchema,
@@ -67,6 +68,7 @@ import {
   type UpdateExamQuestionInput,
   type ImportDocument,
   type ImportResult,
+  type ImportDuplicateReport,
   type Exam,
   type CreateExamInput,
   type ExamStats,
@@ -638,6 +640,16 @@ export async function unpublishExamEndpoint(examId: string): Promise<void> {
 export async function importAssessment(doc: ImportDocument): Promise<ImportResult> {
   const path = doc.kind === "exam" ? "/exams/import" : "/quizzes/import";
   const data = await apiFetch(path, { method: "POST", body: doc, schema: ImportResultSchema });
+  return data!;
+}
+
+/** Reports which questions of an exam import already exist. Writes nothing. */
+export async function checkExamImportDuplicates(doc: ImportDocument): Promise<ImportDuplicateReport> {
+  const data = await apiFetch("/exams/import/check", {
+    method: "POST",
+    body: doc,
+    schema: ImportDuplicateReportSchema,
+  });
   return data!;
 }
 
