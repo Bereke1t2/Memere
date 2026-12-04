@@ -37,6 +37,7 @@ type GradableQuestion struct {
 	Subject     *string
 	Topic       *string
 	Explanation *string
+	ImageURL    *string
 }
 
 // Submitted is the student's response set: selected option IDs per question
@@ -59,6 +60,7 @@ type QuestionOutcome struct {
 	SelectedAnswers  []uuid.UUID
 	CorrectAnswerIDs []uuid.UUID
 	Explanation      *string
+	ImageURL         *string
 	Answers          []GradableAnswer
 }
 
@@ -111,6 +113,7 @@ func Grade(questions []GradableQuestion, sub Submitted) Result {
 			SelectedAnswers:  sub.Selected[q.ID],
 			CorrectAnswerIDs: correctIDs,
 			Explanation:      q.Explanation,
+			ImageURL:         q.ImageURL,
 			Answers:          q.Answers,
 		})
 

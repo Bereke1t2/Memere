@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Bereke1t2/Memere/memere-backend/internal/domain/repository"
@@ -61,6 +62,22 @@ func (m *TxManager) WithinTx(ctx context.Context, fn func(ctx context.Context) e
 func txFromContext(ctx context.Context) (pgx.Tx, bool) {
 	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
 	return tx, ok
+}
+
+// dbTX is the slice of pgx both a pool and a transaction provide, for the few
+// hand-written queries that sqlc does not generate.
+type dbTX interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// connFor returns the transaction in ctx when one is active, otherwise the pool,
+// so a hand-written query joins an enclosing WithinTx like the sqlc ones do.
+func connFor(ctx context.Context, pool *pgxpool.Pool) dbTX {
+	if tx, ok := txFromContext(ctx); ok {
+		return tx
+	}
+	return pool
 }
 
 // queriesFor returns sqlc queries bound to the transaction in ctx when one is

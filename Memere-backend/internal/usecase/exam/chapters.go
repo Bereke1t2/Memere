@@ -3,6 +3,7 @@ package exam
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -249,7 +250,17 @@ func (s *Service) applyChapterQuestions(ctx context.Context, ex *entity.Exam, it
 	return s.exams.Update(ctx, ex)
 }
 
+// chapterNamesGrade matches a chapter name that states its own grade, such as
+// "Grade 10 Unit 3: Circles" from a national exam that tests grades 9 to 12.
+var chapterNamesGrade = regexp.MustCompile(`(?i)^grade\s*\d+\b`)
+
 func chapterExamTitle(g repository.ChapterGroup, chapter string) string {
+	// The group's grade is the grade of the source exams. When the chapter names
+	// its own grade, that is the one a student cares about, and repeating the
+	// exam's grade in front of it ("Grade 12 · Grade 10 Unit 3") only confuses.
+	if chapterNamesGrade.MatchString(strings.TrimSpace(chapter)) {
+		return truncateRunes(fmt.Sprintf("%s · %s", g.Subject, chapter), maxExamTitleLen)
+	}
 	return truncateRunes(fmt.Sprintf("%s · Grade %d · %s", g.Subject, g.Grade, chapter), maxExamTitleLen)
 }
 

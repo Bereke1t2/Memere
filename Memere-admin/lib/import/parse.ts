@@ -374,7 +374,7 @@ function looksBoolean(answers: { text: string }[]): boolean {
  * parsed. These never block an import — they flag the shapes that are legal but
  * usually a mistake.
  */
-function collectWarnings(doc: ImportDocument): string[] {
+export function collectWarnings(doc: ImportDocument): string[] {
   const warnings: string[] = [];
 
   doc.questions.forEach((q, i) => {

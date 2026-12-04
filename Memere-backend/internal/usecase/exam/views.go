@@ -26,6 +26,7 @@ type QuestionClientView struct {
 	Marks      int
 	Subject    *string
 	Topic      *string
+	ImageURL   *string
 	Answers    []AnswerClientView
 }
 
@@ -65,6 +66,7 @@ type QuestionFeedback struct {
 	SelectedAnswers  []uuid.UUID
 	CorrectAnswerIDs []uuid.UUID
 	Explanation      *string
+	ImageURL         *string
 	Answers          []FeedbackAnswerView
 }
 

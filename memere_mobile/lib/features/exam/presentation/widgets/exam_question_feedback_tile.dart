@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/assessment/explanation_panel.dart';
+import '../../../../shared/widgets/assessment/question_figure.dart';
 import '../../../../shared/widgets/math_text.dart';
 
 import '../../domain/entities/exam_feedback_answer_entity.dart';
@@ -145,6 +146,10 @@ class ExamQuestionFeedbackTile extends StatelessWidget {
               // A review screen is where a student wants to copy a question.
               selectable: true,
             ),
+            if (feedback.imageUrl != null && feedback.imageUrl!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              QuestionFigure(imageUrl: feedback.imageUrl!, maxHeight: 220),
+            ],
             const SizedBox(height: 14),
 
             // Option Choices with Status

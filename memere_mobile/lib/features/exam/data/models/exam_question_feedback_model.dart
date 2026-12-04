@@ -15,6 +15,7 @@ class ExamQuestionFeedbackModel extends ExamQuestionFeedbackEntity {
     required super.selectedAnswers,
     required super.correctAnswerIds,
     super.explanation,
+    super.imageUrl,
     super.answers,
   });
 
@@ -41,6 +42,7 @@ class ExamQuestionFeedbackModel extends ExamQuestionFeedbackEntity {
       selectedAnswers: examStringList(json['selected_answers']),
       correctAnswerIds: examStringList(json['correct_answer_ids']),
       explanation: examNullableString(json['explanation']),
+      imageUrl: examNullableString(json['image_url']),
       answers: answers,
     );
   }
@@ -57,6 +59,7 @@ class ExamQuestionFeedbackModel extends ExamQuestionFeedbackEntity {
         'selected_answers': selectedAnswers,
         'correct_answer_ids': correctAnswerIds,
         'explanation': explanation,
+        'image_url': imageUrl,
         'answers': answers
             .map((a) => a is ExamFeedbackAnswerModel
                 ? a.toJson()

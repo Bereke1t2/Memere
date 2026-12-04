@@ -255,6 +255,20 @@ func (r *ExamRepo) GetExamWithQuestions(ctx context.Context, examID uuid.UUID) (
 		}
 	}
 
+	ids := make([]uuid.UUID, len(questions))
+	for i, qa := range questions {
+		ids[i] = qa.Question.ID
+	}
+	images, err := questionImages(ctx, connFor(ctx, r.pool), ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, qa := range questions {
+		if url, ok := images[qa.Question.ID]; ok {
+			qa.Question.ImageURL = &url
+		}
+	}
+
 	return &repository.ExamWithQuestions{
 		Exam:      examFromRow(examRow),
 		Questions: questions,
@@ -297,7 +311,28 @@ func (r *ExamRepo) GetQuestionsForClient(ctx context.Context, examID uuid.UUID) 
 			Answers:    answers,
 		}
 	}
+	if err := r.fillClientImages(ctx, out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// fillClientImages sets the figure URL on every client question that has one.
+func (r *ExamRepo) fillClientImages(ctx context.Context, qs []repository.ClientExamQuestion) error {
+	ids := make([]uuid.UUID, len(qs))
+	for i, q := range qs {
+		ids[i] = q.QuestionID
+	}
+	images, err := questionImages(ctx, connFor(ctx, r.pool), ids)
+	if err != nil {
+		return err
+	}
+	for i := range qs {
+		if url, ok := images[qs[i].QuestionID]; ok {
+			qs[i].ImageURL = &url
+		}
+	}
+	return nil
 }
 
 func mapExamErr(err error) error {

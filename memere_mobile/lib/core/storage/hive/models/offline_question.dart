@@ -74,6 +74,7 @@ class OfflineQuestion {
     this.subject,
     this.topic,
     this.explanation,
+    this.imageUrl,
   });
 
   final String id;
@@ -85,6 +86,10 @@ class OfflineQuestion {
   final String? subject;
   final String? topic;
   final String? explanation;
+
+  /// A figure the question refers to. It is fetched over the network (and then
+  /// cached), so it shows offline only once it has been seen online.
+  final String? imageUrl;
 
   /// The IDs of every option flagged correct (the on-device grading key).
   List<String> get correctAnswerIds =>
@@ -99,6 +104,7 @@ class OfflineQuestion {
         subject: hstrOrNull(json['subject']),
         topic: hstrOrNull(json['topic']),
         explanation: hstrOrNull(json['explanation']),
+        imageUrl: hstrOrNull(json['image_url']),
         answers: hlist(json['answers'], OfflineAnswer.fromJson),
       );
 
@@ -111,6 +117,7 @@ class OfflineQuestion {
         'subject': subject,
         'topic': topic,
         'explanation': explanation,
+        'image_url': imageUrl,
         'answers': answers.map((a) => a.toJson()).toList(),
       };
 }

@@ -35,6 +35,7 @@ type DownloadQuestion struct {
 	Subject     *string
 	Topic       *string
 	Explanation *string
+	ImageURL    *string
 	Answers     []DownloadAnswer
 }
 
@@ -84,6 +85,7 @@ func (s *Service) GetExamForDownload(ctx context.Context, actor *Actor, examID u
 			Subject:     g.Subject,
 			Topic:       g.Topic,
 			Explanation: g.Explanation,
+			ImageURL:    g.ImageURL,
 			Answers:     answers,
 		})
 	}

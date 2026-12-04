@@ -288,3 +288,32 @@ func TestImportExamUsesMarksForTotal(t *testing.T) {
 		t.Fatalf("q2 marks = %d, want 7 (marks must win over points)", in.Questions[1].Marks)
 	}
 }
+
+func TestExamImportImageURL(t *testing.T) {
+	doc := func(image string) string {
+		return `{
+			"version": 1, "kind": "exam",
+			"exam": {"title": "T", "subject": "Mathematics", "grade": 12, "duration_minutes": 60},
+			"questions": [{"text": "Q", "options": ["a", "b"], "correct": 0, "image_url": ` + image + `}]
+		}`
+	}
+
+	in, err := decodeImport(t, doc(`"https://api.example.com/api/v1/question-images/abc"`)).ToExamImport()
+	if err != nil {
+		t.Fatalf("valid url rejected: %v", err)
+	}
+	if got := in.Questions[0].ImageURL; got == nil || *got != "https://api.example.com/api/v1/question-images/abc" {
+		t.Fatalf("image url not carried, got %v", got)
+	}
+
+	in, err = decodeImport(t, doc(`"  "`)).ToExamImport()
+	if err != nil || in.Questions[0].ImageURL != nil {
+		t.Fatalf("blank url should mean no image, got %v / %v", in.Questions[0].ImageURL, err)
+	}
+
+	for _, bad := range []string{`"javascript:alert(1)"`, `"images/maths/2002_q10.png"`, `"data:image/png;base64,AA"`} {
+		if _, err := decodeImport(t, doc(bad)).ToExamImport(); err == nil {
+			t.Fatalf("%s should be rejected", bad)
+		}
+	}
+}

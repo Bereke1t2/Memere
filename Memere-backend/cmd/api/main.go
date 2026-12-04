@@ -535,6 +535,8 @@ func buildApp(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, redis
 		Analytics: delivery_http.NewAnalyticsHandler(analyticsSvc),
 		Video:     delivery_http.NewVideoHandler(videoSvc),
 
+		QuestionImages: delivery_http.NewQuestionImageHandler(store, cfg.App.PublicURL),
+
 		Payments:      delivery_http.NewPaymentHandler(paymentSvc),
 		Enrollments:   delivery_http.NewEnrollmentHandler(enrollmentSvc),
 		Subscriptions: delivery_http.NewSubscriptionHandler(subscriptionSvc, paymentSvc),

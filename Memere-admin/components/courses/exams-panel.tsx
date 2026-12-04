@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { clientAction } from "@/lib/client-action";
 import { ImportAssessmentDialog } from "@/components/assessments/import-dialog";
+import { ImportZipDialog } from "@/components/assessments/import-zip-dialog";
 import {
   CreateExamInputSchema,
   ExamQuestionInputSchema,
@@ -573,6 +574,7 @@ export function ExamsPanel({ courseId, exams, canEdit = true }: ExamsPanelProps)
       {canEdit && (
         <div className="flex justify-end gap-2">
           <ImportAssessmentDialog kind="exam" courseId={courseId} />
+          <ImportZipDialog courseId={courseId} />
           <Button size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4 mr-1.5" /> New Exam
           </Button>
