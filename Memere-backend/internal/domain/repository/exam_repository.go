@@ -36,6 +36,7 @@ type ClientExamQuestion struct {
 	Type       entity.QuestionType
 	Subject    *string
 	Topic      *string
+	ImageURL   *string
 	Answers    []ClientAnswer
 }
 
