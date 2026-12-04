@@ -408,6 +408,8 @@ export const ImportQuestionSchema = z
     subject: z.string().optional().nullable(),
     topic: z.string().optional().nullable(),
     chapter: z.string().max(150).optional().nullable(),
+    // A figure the question refers to: the URL POST /question-images returned.
+    image_url: z.string().url().max(1000).optional().nullable(),
     answers: ImportAnswerSchema.array().optional(),
     options: z.string().array().optional(),
     correct: z.unknown().optional(),
