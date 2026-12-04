@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_text_styles.dart';
+import '../../../../shared/widgets/assessment/question_figure.dart';
 import '../../../../shared/widgets/math_text.dart';
 import '../../domain/entities/exam_question_entity.dart';
 import 'exam_answer_option_tile.dart';
@@ -138,6 +139,10 @@ class ExamQuestionCard extends StatelessWidget {
                   letterSpacing: -0.2,
                 ),
               ),
+              if (question.imageUrl != null && question.imageUrl!.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                QuestionFigure(imageUrl: question.imageUrl!),
+              ],
             ],
           ),
         ),
