@@ -130,6 +130,7 @@ type ExamQuestionClientResponse struct {
 	Marks      int                    `json:"marks"`
 	Subject    *string                `json:"subject"`
 	Topic      *string                `json:"topic"`
+	ImageURL   *string                `json:"image_url,omitempty"`
 	Answers    []AnswerClientResponse `json:"answers"`
 }
 
@@ -160,6 +161,7 @@ func NewStartExamResponse(v *exam.ExamAttemptClientView) StartExamResponse {
 			Marks:      q.Marks,
 			Subject:    q.Subject,
 			Topic:      q.Topic,
+			ImageURL:   q.ImageURL,
 			Answers:    answers,
 		})
 	}
@@ -197,6 +199,7 @@ type ExamQuestionFeedbackResponse struct {
 	SelectedAnswers  []uuid.UUID              `json:"selected_answers"`
 	CorrectAnswerIDs []uuid.UUID              `json:"correct_answer_ids"`
 	Explanation      *string                  `json:"explanation"`
+	ImageURL         *string                  `json:"image_url,omitempty"`
 	Answers          []FeedbackAnswerResponse `json:"answers"`
 }
 
@@ -241,6 +244,7 @@ func NewExamResultResponse(r *exam.ExamResult) ExamResultResponse {
 			SelectedAnswers:  f.SelectedAnswers,
 			CorrectAnswerIDs: f.CorrectAnswerIDs,
 			Explanation:      f.Explanation,
+			ImageURL:         f.ImageURL,
 			Answers:          answers,
 		})
 	}
