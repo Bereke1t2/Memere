@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Bereke1t2/Memere/memere-backend/internal/domain/entity"
@@ -16,14 +17,15 @@ import (
 
 // QuestionRepo is the sqlc-backed implementation of repository.QuestionRepository.
 type QuestionRepo struct {
-	q *sqlcgen.Queries
+	q    *sqlcgen.Queries
+	pool *pgxpool.Pool
 }
 
 var _ repository.QuestionRepository = (*QuestionRepo)(nil)
 
 // NewQuestionRepo builds a QuestionRepo over a pgx pool.
 func NewQuestionRepo(pool *pgxpool.Pool) *QuestionRepo {
-	return &QuestionRepo{q: sqlcgen.New(pool)}
+	return &QuestionRepo{q: sqlcgen.New(pool), pool: pool}
 }
 
 // Create inserts the question and its answer options through the same queries
@@ -46,7 +48,11 @@ func (r *QuestionRepo) Create(ctx context.Context, q *entity.Question, answers [
 	if err != nil {
 		return apperror.Internal(err)
 	}
+	imageURL := q.ImageURL
 	*q = *questionFromRow(row)
+	if err := setQuestionImage(ctx, connFor(ctx, r.pool), q, imageURL); err != nil {
+		return err
+	}
 
 	for _, a := range answers {
 		a.QuestionID = q.ID
@@ -177,4 +183,48 @@ func (r *QuestionRepo) Delete(ctx context.Context, id uuid.UUID) error {
 		return apperror.Internal(err)
 	}
 	return nil
+}
+
+// setQuestionImage stores the question's figure URL. image_url is written by a
+// hand-written statement rather than the generated CreateQuestion so the
+// committed sqlc output does not need regenerating for one optional column.
+func setQuestionImage(ctx context.Context, db dbTX, q *entity.Question, imageURL *string) error {
+	if imageURL == nil || *imageURL == "" {
+		return nil
+	}
+	if _, err := db.Exec(ctx, `UPDATE courses.questions SET image_url = $2 WHERE id = $1`, toPgUUID(q.ID), *imageURL); err != nil {
+		return apperror.Internal(err)
+	}
+	q.ImageURL = imageURL
+	return nil
+}
+
+// questionImages returns the figure URL of every given question that has one.
+func questionImages(ctx context.Context, db dbTX, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	out := map[uuid.UUID]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	pgIDs := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		pgIDs[i] = toPgUUID(id)
+	}
+	rows, err := db.Query(ctx,
+		`SELECT id, image_url FROM courses.questions WHERE id = ANY($1) AND image_url IS NOT NULL AND image_url <> ''`, pgIDs)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id pgtype.UUID
+		var url string
+		if err := rows.Scan(&id, &url); err != nil {
+			return nil, apperror.Internal(err)
+		}
+		out[fromPgUUID(id)] = url
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return out, nil
 }
