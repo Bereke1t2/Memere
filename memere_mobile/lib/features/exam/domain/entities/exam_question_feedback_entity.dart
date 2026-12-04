@@ -13,6 +13,7 @@ class ExamQuestionFeedbackEntity {
     required this.selectedAnswers,
     required this.correctAnswerIds,
     this.explanation,
+    this.imageUrl,
     this.answers = const [],
   });
 
@@ -27,5 +28,6 @@ class ExamQuestionFeedbackEntity {
   final List<String> selectedAnswers;
   final List<String> correctAnswerIds;
   final String? explanation;
+  final String? imageUrl;
   final List<ExamFeedbackAnswerEntity> answers;
 }
