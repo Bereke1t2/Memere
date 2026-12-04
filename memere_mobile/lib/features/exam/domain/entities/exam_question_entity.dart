@@ -15,6 +15,7 @@ class ExamQuestionEntity {
     required this.marks,
     this.subject,
     this.topic,
+    this.imageUrl,
     required this.answers,
   });
 
@@ -24,6 +25,9 @@ class ExamQuestionEntity {
   final int marks;
   final String? subject;
   final String? topic;
+
+  /// A figure the question refers to, when it has one.
+  final String? imageUrl;
   final List<ExamAnswerEntity> answers;
 
   bool get isChoiceBased =>

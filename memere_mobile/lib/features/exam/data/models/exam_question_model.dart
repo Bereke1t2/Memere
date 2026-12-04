@@ -10,6 +10,7 @@ class ExamQuestionModel extends ExamQuestionEntity {
     required super.marks,
     super.subject,
     super.topic,
+    super.imageUrl,
     required super.answers,
   });
 
@@ -29,6 +30,7 @@ class ExamQuestionModel extends ExamQuestionEntity {
       marks: examIntValue(json['marks'], fallback: 1),
       subject: examNullableString(json['subject']),
       topic: examNullableString(json['topic']),
+      imageUrl: examNullableString(json['image_url']),
       answers: answers,
     );
   }
@@ -40,6 +42,7 @@ class ExamQuestionModel extends ExamQuestionEntity {
         'marks': marks,
         'subject': subject,
         'topic': topic,
+        'image_url': imageUrl,
         'answers': answers
             .whereType<ExamAnswerModel>()
             .map((answer) => answer.toJson())
