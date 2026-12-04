@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CreateExamDialog } from "@/components/assessments/create-exam-dialog";
 import { ImportAssessmentDialog } from "@/components/assessments/import-dialog";
+import { ImportZipDialog } from "@/components/assessments/import-zip-dialog";
 import { formatGrade } from "@/lib/format";
 import type { Exam } from "@/lib/api/schemas";
 
@@ -48,6 +49,7 @@ export default async function ExamsPage() {
             Analytics
           </Link>
           <ImportAssessmentDialog kind="exam" />
+          <ImportZipDialog />
           <CreateExamDialog courses={courses} canCreateStandalone={isAdmin} />
         </div>
       </div>
