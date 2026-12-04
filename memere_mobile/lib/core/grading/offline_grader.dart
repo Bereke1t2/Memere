@@ -111,6 +111,7 @@ class OfflineGrader {
               selectedAnswers: o.selected,
               correctAnswerIds: o.question.correctAnswerIds,
               explanation: o.question.explanation,
+              imageUrl: o.question.imageUrl,
               answers: o.question.answers
                   .map((a) => ExamFeedbackAnswerModel(
                         id: a.id,
