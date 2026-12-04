@@ -33,6 +33,10 @@ type Deps struct {
 	Analytics *AnalyticsHandler
 	Video     *VideoHandler
 
+	// QuestionImages stores and serves question figures. Nil leaves its routes
+	// unregistered.
+	QuestionImages *QuestionImageHandler
+
 	// Phase 4 (payments) handlers. Nil when payments are not configured, in which
 	// case their routes are not registered.
 	Payments      *PaymentHandler
@@ -233,6 +237,13 @@ func NewRouter(deps Deps) *gin.Engine {
 	{
 		questions.PUT("/:id", requireAuth, teacherOrAdmin, deps.Quizzes.UpdateQuestion)
 		questions.DELETE("/:id", requireAuth, teacherOrAdmin, deps.Quizzes.DeleteQuestion)
+	}
+
+	// Question figures: uploaded by authors, served publicly (content-addressed,
+	// so a URL never changes what it points at).
+	if deps.QuestionImages != nil {
+		v1.POST("/question-images", requireAuth, teacherOrAdmin, deps.QuestionImages.Upload)
+		v1.GET("/question-images/:name", deps.QuestionImages.Serve)
 	}
 
 	// Exam authoring + analytics stats (teacher/admin) and the mock-exam catalog.

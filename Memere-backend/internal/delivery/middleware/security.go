@@ -37,6 +37,7 @@ var uploadBodyRoutes = map[string]struct{}{
 	"/api/v1/lessons/:id/pdf":           {},
 	"/api/v1/lessons/:id/videos/upload": {},
 	"/api/v1/courses/:id/thumbnail":     {},
+	"/api/v1/question-images":           {},
 }
 
 // BodyLimit rejects requests whose Content-Length exceeds maxBytes with 413.
