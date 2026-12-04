@@ -91,6 +91,7 @@ type AddInlineQuestionInput struct {
 	Subject     *string
 	Topic       *string
 	Chapter     *string
+	ImageURL    *string
 	Answers     []InlineAnswerInput
 }
 
