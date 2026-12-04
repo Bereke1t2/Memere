@@ -2,6 +2,7 @@ package dto
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
@@ -52,6 +53,7 @@ type ImportQuestionRequest struct {
 	Subject     *string               `json:"subject"`
 	Topic       *string               `json:"topic"`
 	Chapter     *string               `json:"chapter"`
+	ImageURL    *string               `json:"image_url"` // a figure: the URL POST /question-images returned (exams only)
 	Answers     []ImportAnswerRequest `json:"answers"`
 	Options     []string              `json:"options"`
 	// Correct is the shorthand selector. It accepts a single value or an array of
@@ -219,6 +221,10 @@ func (r *ImportRequest) ToExamImport() (exam.ImportExamInput, error) {
 		if err != nil {
 			return out, err
 		}
+		imageURL, err := importImageURL(q.ImageURL, i)
+		if err != nil {
+			return out, err
+		}
 		opts := make([]exam.InlineAnswerInput, len(answers))
 		for j, a := range answers {
 			opts[j] = exam.InlineAnswerInput{Text: a.Text, IsCorrect: a.IsCorrect, OrderIndex: j}
@@ -232,6 +238,7 @@ func (r *ImportRequest) ToExamImport() (exam.ImportExamInput, error) {
 			Subject:     trimmedPtr(q.Subject),
 			Topic:       trimmedPtr(q.Topic),
 			Chapter:     trimmedPtr(q.Chapter),
+			ImageURL:    imageURL,
 			Answers:     opts,
 		}
 	}
@@ -248,6 +255,25 @@ func (r *ImportRequest) ToExamImport() (exam.ImportExamInput, error) {
 		},
 		Questions: questions,
 	}, nil
+}
+
+// maxImageURLLen bounds a question's figure URL.
+const maxImageURLLen = 1000
+
+// importImageURL validates a question's optional figure URL: absolute http(s)
+// and of reasonable length. An empty value means the question has no figure.
+func importImageURL(raw *string, index int) (*string, error) {
+	v := trimmedPtr(raw)
+	if v == nil {
+		return nil, nil
+	}
+	u, err := url.Parse(*v)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(*v) > maxImageURLLen {
+		return nil, apperror.Validation(map[string]any{
+			fmt.Sprintf("questions[%d].image_url", index): "must be an absolute http(s) URL",
+		}, nil)
+	}
+	return v, nil
 }
 
 // validateEnvelope checks the version/kind/questions shell common to both kinds.
