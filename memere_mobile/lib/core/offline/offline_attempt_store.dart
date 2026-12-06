@@ -21,6 +21,13 @@ class OfflineAttemptStore {
   Map<String, dynamic>? getResult(String attemptId) =>
       _decodeMap(AppHiveBoxes.offlineAttemptResults.get(attemptId));
 
+  /// Every stored provisional result, quizzes and exams alike.
+  List<Map<String, dynamic>> listResults() => AppHiveBoxes
+      .offlineAttemptResults.values
+      .map(_decodeMap)
+      .whereType<Map<String, dynamic>>()
+      .toList();
+
   bool hasResult(String attemptId) =>
       AppHiveBoxes.offlineAttemptResults.containsKey(attemptId);
 
