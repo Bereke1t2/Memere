@@ -30,3 +30,44 @@ List<String> _tokens(String s) => _chunk
     .map((m) => m.group(0)!.trim())
     .where((t) => t.isNotEmpty)
     .toList();
+
+/// A chapter name split into its parts. Chapter tags look like
+/// "Grade 10 Unit 3: Circles"; the grade and the unit are each optional.
+class ChapterLabel {
+  const ChapterLabel({this.grade, this.unit, required this.title});
+
+  final int? grade;
+  final int? unit;
+
+  /// The name without the grade and unit, or "Unit N" when that is all
+  /// there is.
+  final String title;
+}
+
+final _gradePrefix =
+    RegExp(r'^\s*grade\s*(\d+)\s*[,:·\-–]?\s*', caseSensitive: false);
+final _unitPrefix = RegExp(
+  r'^\s*(?:unit|chapter|ch\.?)\s*(\d+)\s*[:.\-–·]?\s*',
+  caseSensitive: false,
+);
+
+ChapterLabel parseChapter(String chapter) {
+  var rest = chapter.trim();
+  int? grade;
+  int? unit;
+  final g = _gradePrefix.firstMatch(rest);
+  if (g != null) {
+    grade = int.tryParse(g.group(1)!);
+    rest = rest.substring(g.end);
+  }
+  final u = _unitPrefix.firstMatch(rest);
+  if (u != null) {
+    unit = int.tryParse(u.group(1)!);
+    rest = rest.substring(u.end);
+  }
+  rest = rest.trim();
+  if (rest.isEmpty) {
+    rest = unit != null ? 'Unit $unit' : chapter.trim();
+  }
+  return ChapterLabel(grade: grade, unit: unit, title: rest);
+}
