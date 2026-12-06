@@ -10,9 +10,8 @@ import '../../../../core/router/app_router.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/assessment/review_filter_tabs.dart';
 import '../../domain/entities/exam_subject_score_entity.dart';
-import '../providers/exam_attempt_provider.dart';
-import '../providers/exam_providers.dart';
 import '../providers/exam_result_provider.dart';
+import '../widgets/exam_launcher.dart';
 import '../widgets/exam_question_feedback_tile.dart';
 import '../widgets/exam_result_skeleton.dart';
 import '../widgets/exam_score_summary.dart';
@@ -36,34 +35,16 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
 
   Future<void> _handleRetake(String examId) async {
     if (_isRetaking) return;
-    setState(() => _isRetaking = true);
-
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final either = await ref.read(startExamUseCaseProvider)(examId);
-      if (!mounted) return;
-      either.fold(
-        (failure) {
-          setState(() => _isRetaking = false);
-          messenger.showSnackBar(SnackBar(content: Text(failure.message)));
-        },
-        (attempt) {
-          ref.read(pendingExamAttemptProvider.notifier).state = attempt;
-          ref.invalidate(myAllExamAttemptsProvider);
-          ref.invalidate(examAttemptsByExamProvider(examId));
-          context.push(
-            AppRoutes.examAttemptPath(
-              attemptId: attempt.attemptId,
-              examId: examId,
-            ),
-          );
-        },
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isRetaking = false);
-      messenger.showSnackBar(SnackBar(content: Text('Could not retake exam: $e')));
-    }
+    // Same start path as the hub: online for everyone, device-graded for
+    // guests and offline.
+    await startExamById(
+      context,
+      ref,
+      examId,
+      onBusy: (busy) {
+        if (mounted) setState(() => _isRetaking = busy);
+      },
+    );
   }
 
   @override
@@ -78,7 +59,8 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
         scrolledUnderElevation: 0,
         title: const Text(
           'Exam Results & Review',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
+          style: TextStyle(
+              fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
         ),
         leading: IconButton(
           tooltip: 'Back to Mock Exams',
@@ -94,17 +76,21 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
         actions: [
           resultAsync.maybeWhen(
             data: (result) => TextButton.icon(
-              onPressed: _isRetaking ? null : () => _handleRetake(result.examId),
+              onPressed:
+                  _isRetaking ? null : () => _handleRetake(result.examId),
               icon: _isRetaking
                   ? const SizedBox(
                       width: 14,
                       height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF35A862)),
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Color(0xFF35A862)),
                     )
-                  : const Icon(Icons.replay_rounded, size: 16, color: Color(0xFF35A862)),
+                  : const Icon(Icons.replay_rounded,
+                      size: 16, color: Color(0xFF35A862)),
               label: const Text(
                 'Retake',
-                style: TextStyle(color: Color(0xFF35A862), fontWeight: FontWeight.w700),
+                style: TextStyle(
+                    color: Color(0xFF35A862), fontWeight: FontWeight.w700),
               ),
             ),
             orElse: () => const SizedBox.shrink(),
@@ -157,15 +143,18 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
                   children: [
                     Expanded(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
                         decoration: BoxDecoration(
                           color: const Color(0x1835A862),
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFF35A862).withAlpha(60)),
+                          border: Border.all(
+                              color: const Color(0xFF35A862).withAlpha(60)),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.check_circle_rounded, size: 18, color: Color(0xFF35A862)),
+                            const Icon(Icons.check_circle_rounded,
+                                size: 18, color: Color(0xFF35A862)),
                             const SizedBox(width: 8),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,7 +169,8 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
                                 ),
                                 Text(
                                   '${result.totalMarks > 0 ? (correctCount / result.feedback.length * 100).toStringAsFixed(0) : 0}% Accuracy',
-                                  style: const TextStyle(color: Color(0xFFA6ABA4), fontSize: 11),
+                                  style: const TextStyle(
+                                      color: Color(0xFFA6ABA4), fontSize: 11),
                                 ),
                               ],
                             ),
@@ -191,9 +181,12 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
                         decoration: BoxDecoration(
-                          color: missedCount > 0 ? const Color(0x18DD5F55) : const Color(0xFF141814),
+                          color: missedCount > 0
+                              ? const Color(0x18DD5F55)
+                              : const Color(0xFF141814),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: missedCount > 0
@@ -206,7 +199,9 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
                             Icon(
                               Icons.cancel_rounded,
                               size: 18,
-                              color: missedCount > 0 ? const Color(0xFFDD5F55) : const Color(0xFFA6ABA4),
+                              color: missedCount > 0
+                                  ? const Color(0xFFDD5F55)
+                                  : const Color(0xFFA6ABA4),
                             ),
                             const SizedBox(width: 8),
                             Column(
@@ -215,14 +210,17 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
                                 Text(
                                   '$missedCount Missed',
                                   style: TextStyle(
-                                    color: missedCount > 0 ? const Color(0xFFDD5F55) : const Color(0xFFA6ABA4),
+                                    color: missedCount > 0
+                                        ? const Color(0xFFDD5F55)
+                                        : const Color(0xFFA6ABA4),
                                     fontWeight: FontWeight.w800,
                                     fontSize: 14,
                                   ),
                                 ),
                                 const Text(
                                   'Review below',
-                                  style: TextStyle(color: Color(0xFFA6ABA4), fontSize: 11),
+                                  style: TextStyle(
+                                      color: Color(0xFFA6ABA4), fontSize: 11),
                                 ),
                               ],
                             ),
@@ -268,7 +266,8 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
                           _filter == ReviewFilter.correct
                               ? 'No correct answers yet.'
                               : 'Awesome! No missed questions in this section.',
-                          style: const TextStyle(color: Color(0xFFA6ABA4), fontSize: 14),
+                          style: const TextStyle(
+                              color: Color(0xFFA6ABA4), fontSize: 14),
                         ),
                       ],
                     ),
@@ -290,30 +289,36 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
                       child: OutlinedButton.icon(
                         onPressed: () => context.go(AppRoutes.mockExams),
                         icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                        label: const Text('Back to Exams', style: TextStyle(fontWeight: FontWeight.w700)),
+                        label: const Text('Back to Exams',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFFA6ABA4),
                           side: const BorderSide(color: Color(0xFF2C2C3A)),
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton.icon(
-                        onPressed: _isRetaking ? null : () => _handleRetake(result.examId),
+                        onPressed: _isRetaking
+                            ? null
+                            : () => _handleRetake(result.examId),
                         icon: const Icon(Icons.replay_rounded, size: 16),
                         label: const Text(
                           'Retake Exam',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 14),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF35A862),
                           foregroundColor: Colors.black,
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                       ),
                     ),
@@ -326,7 +331,6 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
       ),
     );
   }
-
 }
 
 class _ResultErrorState extends StatelessWidget {
