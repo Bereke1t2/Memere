@@ -6,6 +6,7 @@ import '../../../../core/constants/app_sizes.dart';
 import '../../../../core/errors/failures.dart';
 import '../../domain/entities/mock_exam_entity.dart';
 import '../providers/exam_hub_providers.dart';
+import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
 import '../widgets/exam_empty_state.dart';
 import '../widgets/exam_hub_widgets.dart';
@@ -25,7 +26,8 @@ class SubjectExamsScreen extends ConsumerWidget {
 
     Future<void> refresh() async {
       ref.invalidate(myAllExamAttemptsProvider);
-      ref.invalidate(examSubjectsProvider);
+      ref.invalidate(localExamResultsProvider);
+      ref.invalidate(examSubjectsRawProvider);
       await ref
           .refresh(subjectExamsProvider(subject).future)
           .catchError((_) => const SubjectExams(chapters: [], fullMocks: []));

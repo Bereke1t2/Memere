@@ -9,6 +9,7 @@ import '../../domain/entities/exam_subject_entity.dart';
 import '../../domain/entities/mock_exam_entity.dart';
 import '../../domain/usecases/list_mock_exams_usecase.dart';
 import '../utils/chapter_order.dart';
+import 'exam_local_providers.dart';
 import 'exam_providers.dart';
 
 /// The grade the exam hub shows. The platform targets Grade 12 national exam
@@ -19,10 +20,10 @@ const examHubGrade = 12;
 /// per page), so a runaway cursor can never loop forever.
 const _maxPages = 10;
 
-/// Subject tiles for the hub home: counts and completion per subject, from a
-/// single `GET /mock-exams/subjects` call. Offline, the downloaded exams are
-/// summarized instead so the hub still opens.
-final examSubjectsProvider =
+/// Subject counts as the server reports them, from a single
+/// `GET /mock-exams/subjects` call. Offline, the downloaded exams are
+/// summarized instead so the hub still opens. Use [examSubjectsProvider].
+final examSubjectsRawProvider =
     FutureProvider.autoDispose<List<ExamSubjectEntity>>((ref) async {
   final result = await ref
       .watch(examRepositoryProvider)
@@ -35,6 +36,39 @@ final examSubjectsProvider =
     },
     (subjects) => subjects.where((s) => s.totalExams > 0).toList(),
   );
+});
+
+/// Subject tiles for the hub home. Completion counts the exams the server
+/// graded plus the ones graded on this device (as a guest or offline), each
+/// exam once.
+final examSubjectsProvider =
+    FutureProvider.autoDispose<List<ExamSubjectEntity>>((ref) async {
+  final subjects = await ref.watch(examSubjectsRawProvider.future);
+  final serverDone = {
+    for (final a in ref.watch(myAllExamAttemptsProvider).valueOrNull ??
+        const <ExamAttemptHistoryEntity>[])
+      if (a.isGraded) a.examId,
+  };
+  final localDone = <String, Set<String>>{};
+  for (final r in ref.watch(localExamResultsProvider)) {
+    if (serverDone.contains(r.examId)) continue;
+    localDone
+        .putIfAbsent(r.subject.trim().toLowerCase(), () => {})
+        .add(r.examId);
+  }
+  if (localDone.isEmpty) return subjects;
+  return [
+    for (final s in subjects)
+      ExamSubjectEntity(
+        subject: s.subject,
+        fullExams: s.fullExams,
+        chapterExams: s.chapterExams,
+        completedExams: (s.completedExams +
+                (localDone[s.subject.trim().toLowerCase()]?.length ?? 0))
+            .clamp(0, s.totalExams)
+            .toInt(),
+      ),
+  ];
 });
 
 /// The exams of one subject, split the way the subject screen shows them.
@@ -92,6 +126,10 @@ final examProgressByIdProvider =
       const <ExamAttemptHistoryEntity>[];
   final best = <String, double>{};
   final open = <String, String>{};
+  // Results graded on this device count too: a guest has no server attempts.
+  for (final r in ref.watch(localExamResultsProvider)) {
+    if (r.percentage > (best[r.examId] ?? -1)) best[r.examId] = r.percentage;
+  }
   for (final a in attempts) {
     if (a.isGraded) {
       final pct = a.percentage ?? 0;
