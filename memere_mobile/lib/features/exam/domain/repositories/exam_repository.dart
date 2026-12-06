@@ -26,7 +26,10 @@ abstract class ExamRepository {
     int? grade,
   });
 
-  Future<Either<Failure, ExamAttemptEntity>> startExam(String examId);
+  Future<Either<Failure, ExamAttemptEntity>> startExam(
+    String examId, {
+    int? durationMinutes,
+  });
 
   Future<Either<Failure, void>> saveProgress({
     required String attemptId,

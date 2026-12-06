@@ -11,6 +11,7 @@ import '../../../progress/presentation/providers/progress_providers.dart';
 import '../../domain/entities/exam_subject_entity.dart';
 import '../../domain/entities/mock_exam_entity.dart';
 import '../providers/exam_hub_providers.dart';
+import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
 import '../widgets/exam_empty_state.dart';
 import '../widgets/exam_hub_widgets.dart';
@@ -41,7 +42,9 @@ class _MockExamCatalogScreenState extends ConsumerState<MockExamCatalogScreen> {
     ref
       ..invalidate(myAllExamAttemptsProvider)
       ..invalidate(studentPointsProvider)
-      ..invalidate(allHubExamsProvider);
+      ..invalidate(allHubExamsProvider)
+      ..invalidate(localExamResultsProvider)
+      ..invalidate(examSubjectsRawProvider);
     await ref
         .refresh(examSubjectsProvider.future)
         .catchError((_) => const <ExamSubjectEntity>[]);
@@ -266,7 +269,7 @@ class _SubjectGridSliver extends ConsumerWidget {
               ? error.message
               : 'Check your connection and try again.',
           buttonLabel: 'Retry',
-          onPressed: () => ref.invalidate(examSubjectsProvider),
+          onPressed: () => ref.invalidate(examSubjectsRawProvider),
         ),
       ),
       data: (subjects) {

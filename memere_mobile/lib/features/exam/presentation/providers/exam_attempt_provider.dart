@@ -1,3 +1,5 @@
+import 'exam_hub_providers.dart';
+import 'exam_local_providers.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,7 +118,11 @@ class ExamAttemptNotifier
     // Local attempt whose handoff was lost (rebuild / deep link): re-synthesize
     // from the downloaded copy instead of hitting the network.
     if (isLocalAttemptId(arg.attemptId)) {
-      final exam = ref.read(downloadStoreProvider).getOfflineExam(arg.examId);
+      final exam = examPackage(
+        ref.read(downloadStoreProvider),
+        ref.read(streamedExamsProvider),
+        arg.examId,
+      );
       if (exam == null) {
         throw const CacheFailure(
           'This exam is not downloaded. Download it first to take it offline.',
@@ -276,6 +282,7 @@ class ExamAttemptNotifier
         return null;
       },
       (examResult) async {
+        _refreshHubProgress();
         state = AsyncData(
           latest.copyWith(
             isSubmitting: false,
@@ -306,8 +313,11 @@ class ExamAttemptNotifier
     final localId = serverAttemptId == null
         ? current.attempt.attemptId
         : newLocalAttemptId();
-    final exam =
-        ref.read(downloadStoreProvider).getOfflineExam(current.attempt.examId);
+    final exam = examPackage(
+      ref.read(downloadStoreProvider),
+      ref.read(streamedExamsProvider),
+      current.attempt.examId,
+    );
     if (exam == null) {
       final latest = state.valueOrNull ?? current;
       state = AsyncData(
@@ -328,7 +338,11 @@ class ExamAttemptNotifier
     );
 
     final store = ref.read(offlineAttemptStoreProvider);
-    await store.saveResult(localId, result.toJson());
+    await store.saveResult(localId, {
+      ...result.toJson(),
+      localResultSubjectKey: exam.subject,
+    });
+    _refreshHubProgress();
 
     final isAuthed =
         ref.read(authStateProvider).valueOrNull?.isAuthenticated ?? false;
@@ -356,6 +370,14 @@ class ExamAttemptNotifier
       ),
     );
     return localId;
+  }
+
+  /// The hub's completion counts change once an exam is graded.
+  void _refreshHubProgress() {
+    ref
+      ..invalidate(localExamResultsProvider)
+      ..invalidate(myAllExamAttemptsProvider)
+      ..invalidate(examSubjectsRawProvider);
   }
 
   void _updateAnswer(String questionId, Object value) {

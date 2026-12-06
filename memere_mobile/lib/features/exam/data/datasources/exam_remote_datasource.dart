@@ -23,7 +23,9 @@ abstract class ExamRemoteDataSource {
   /// Per-subject summary for the exam hub (`GET /mock-exams/subjects`).
   Future<List<ExamSubjectModel>> listExamSubjects({int? grade});
 
-  Future<ExamAttemptModel> startExam(String examId);
+  /// [durationMinutes] is the timer the student picked; null keeps the
+  /// exam's own duration.
+  Future<ExamAttemptModel> startExam(String examId, {int? durationMinutes});
 
   Future<void> saveProgress({
     required String attemptId,
@@ -107,9 +109,13 @@ class ExamRemoteDataSourceImpl implements ExamRemoteDataSource {
   }
 
   @override
-  Future<ExamAttemptModel> startExam(String examId) async {
+  Future<ExamAttemptModel> startExam(String examId,
+      {int? durationMinutes}) async {
     final response = await _client.post<Map<String, dynamic>>(
       '/mock-exams/$examId/start',
+      data: durationMinutes == null
+          ? null
+          : <String, dynamic>{'duration_minutes': durationMinutes},
     );
     final data = response.data;
     if (data == null) {

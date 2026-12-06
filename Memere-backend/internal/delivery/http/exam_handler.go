@@ -1,6 +1,8 @@
 package http
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -273,7 +275,15 @@ func (h *ExamHandler) Start(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	view, err := h.svc.StartExam(c.Request.Context(), examActor(c), examID)
+	// The body is optional: an empty one keeps the exam's own timer.
+	var req dto.StartExamRequest
+	if c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+			respondError(c, apperror.BadRequest("invalid request body", err))
+			return
+		}
+	}
+	view, err := h.svc.StartExamWithTimer(c.Request.Context(), examActor(c), examID, req.DurationMinutes)
 	if err != nil {
 		respondError(c, err)
 		return

@@ -39,10 +39,13 @@ ExamAttemptEntity buildLocalExamAttempt(
   OfflineExam exam, {
   required String attemptId,
   DateTime? startedAt,
+  int? durationMinutes,
 }) {
   final started = startedAt ?? DateTime.now();
   final questions = _sortedByOrder(exam.questions);
-  final timed = exam.durationMinutes > 0;
+  // The timer the student picked, else the exam's own.
+  final minutes = durationMinutes ?? exam.durationMinutes;
+  final timed = minutes > 0;
   return ExamAttemptEntity(
     attemptId: attemptId,
     examId: exam.id,
@@ -50,8 +53,8 @@ ExamAttemptEntity buildLocalExamAttempt(
     startedAt: started,
     // Display-only countdown offline; expiry just prompts submit — the server
     // does not enforce it for a locally graded attempt.
-    expiresAt: timed ? started.add(Duration(minutes: exam.durationMinutes)) : null,
-    remainingSeconds: timed ? exam.durationMinutes * 60 : null,
+    expiresAt: timed ? started.add(Duration(minutes: minutes)) : null,
+    remainingSeconds: timed ? minutes * 60 : null,
     totalMarks: exam.totalMarks,
     questions: questions.map(_toExamQuestion).toList(),
   );

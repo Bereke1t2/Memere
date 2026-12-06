@@ -68,9 +68,15 @@ class ExamRepositoryImpl implements ExamRepository {
   }
 
   @override
-  Future<Either<Failure, ExamAttemptEntity>> startExam(String examId) async {
+  Future<Either<Failure, ExamAttemptEntity>> startExam(
+    String examId, {
+    int? durationMinutes,
+  }) async {
     try {
-      final attempt = await _remoteDataSource.startExam(examId);
+      final attempt = await _remoteDataSource.startExam(
+        examId,
+        durationMinutes: durationMinutes,
+      );
       return Right(attempt);
     } on DioException catch (e) {
       return Left(ServerFailure.fromDioError(e));

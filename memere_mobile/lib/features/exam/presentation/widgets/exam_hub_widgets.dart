@@ -162,6 +162,10 @@ class ExamListTile extends StatelessWidget {
     required this.onTap,
     this.number,
     this.showSubject = false,
+    this.title,
+    this.badgeText,
+    this.caption,
+    this.downloaded = false,
   });
 
   final MockExamEntity exam;
@@ -174,6 +178,19 @@ class ExamListTile extends StatelessWidget {
   /// Search results mix subjects, so they name it.
   final bool showSubject;
 
+  /// Overrides the exam's display title (a chapter's name without its grade
+  /// and unit).
+  final String? title;
+
+  /// Short text for the badge, such as "U3" for a unit. Wins over [number].
+  final String? badgeText;
+
+  /// Comes first in the subtitle, such as "Grade 10 · Unit 3".
+  final String? caption;
+
+  /// Saved on the device for offline use.
+  final bool downloaded;
+
   @override
   Widget build(BuildContext context) {
     final best = progress?.bestPercentage;
@@ -183,6 +200,7 @@ class ExamListTile extends StatelessWidget {
     final inProgress = progress?.inProgressAttemptId != null;
 
     final subtitle = [
+      if (caption != null && caption!.isNotEmpty) caption!,
       if (showSubject) exam.subject,
       if (showSubject && !exam.isChapterExam) 'Full mock',
       '${exam.totalMarks} marks',
@@ -192,9 +210,9 @@ class ExamListTile extends StatelessWidget {
     final Widget badge;
     if (passed) {
       badge = const Icon(Icons.check_rounded, size: 18, color: Colors.white);
-    } else if (number != null) {
+    } else if (badgeText != null || number != null) {
       badge = Text(
-        '$number',
+        badgeText ?? '$number',
         style: const TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w800,
@@ -248,7 +266,7 @@ class ExamListTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      exam.displayTitle,
+                      title ?? exam.displayTitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -258,14 +276,31 @@ class ExamListTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.textMuted,
-                      ),
+                    Row(
+                      children: [
+                        if (downloaded) ...[
+                          const Tooltip(
+                            message: 'Downloaded, works offline',
+                            child: Icon(
+                              Icons.download_done_rounded,
+                              size: 13,
+                              color: AppColors.brandEmerald,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Expanded(
+                          child: Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

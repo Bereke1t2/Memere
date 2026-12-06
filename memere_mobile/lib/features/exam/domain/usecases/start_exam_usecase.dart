@@ -8,13 +8,16 @@ class StartExamUseCase {
   const StartExamUseCase(this._repository);
   final ExamRepository _repository;
 
-  Future<Either<Failure, ExamAttemptEntity>> call(String examId) {
+  Future<Either<Failure, ExamAttemptEntity>> call(
+    String examId, {
+    int? durationMinutes,
+  }) {
     final trimmed = examId.trim();
     if (trimmed.isEmpty) {
       return Future.value(
         const Left(ValidationFailure('Exam ID is required', field: 'examId')),
       );
     }
-    return _repository.startExam(trimmed);
+    return _repository.startExam(trimmed, durationMinutes: durationMinutes);
   }
 }

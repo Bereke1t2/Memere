@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/ai_robot_mascot.dart';
 import '../../domain/entities/mock_exam_entity.dart';
+import '../providers/exam_hub_providers.dart';
+import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
 import 'exam_attempt_history_sheet.dart';
 import 'exam_launcher.dart';
@@ -63,10 +65,15 @@ class _MockExamCardState extends ConsumerState<MockExamCard> {
     final gradient = _cardGradients[widget.cardIndex % _cardGradients.length];
     final glowColor =
         _borderGlowColors[widget.cardIndex % _borderGlowColors.length];
-    final attempts = ref.watch(examAttemptsByExamProvider(exam.id)).valueOrNull ?? [];
+    final attempts =
+        ref.watch(examAttemptsByExamProvider(exam.id)).valueOrNull ?? [];
     final latestAttempt = attempts.isNotEmpty ? attempts.first : null;
     final isTaken = latestAttempt != null && latestAttempt.isGraded;
     final isInProgress = latestAttempt != null && !latestAttempt.isGraded;
+    // Graded on this device (guest or offline): no server attempt to show.
+    final localBest =
+        ref.watch(examProgressByIdProvider)[exam.id]?.bestPercentage;
+    final downloaded = ref.watch(downloadedExamIdsProvider).contains(exam.id);
 
     return GestureDetector(
       onTapDown: (_) => setState(() => _isPressed = true),
@@ -83,7 +90,9 @@ class _MockExamCardState extends ConsumerState<MockExamCard> {
               gradient: gradient,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: _isPressed ? AppColors.borderFocused : glowColor.withAlpha(60),
+                color: _isPressed
+                    ? AppColors.borderFocused
+                    : glowColor.withAlpha(60),
                 width: 1.2,
               ),
               boxShadow: [
@@ -205,18 +214,24 @@ class _MockExamCardState extends ConsumerState<MockExamCard> {
                               color: Colors.black.withAlpha(75),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  Icons.star_rounded,
+                                  localBest != null
+                                      ? Icons.check_circle_rounded
+                                      : Icons.star_rounded,
                                   size: 11,
-                                  color: AppColors.brandAmber,
+                                  color: localBest != null
+                                      ? AppColors.brandEmerald
+                                      : AppColors.brandAmber,
                                 ),
-                                SizedBox(width: 3),
+                                const SizedBox(width: 3),
                                 Text(
-                                  'New Exam',
-                                  style: TextStyle(
+                                  localBest != null
+                                      ? '${localBest.round()}% best'
+                                      : 'New Exam',
+                                  style: const TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
                                     color: Colors.white,
@@ -268,21 +283,43 @@ class _MockExamCardState extends ConsumerState<MockExamCard> {
 
                 // Center AI Robot 3D Mascot Graphic
                 Expanded(
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: SizedBox(
-                          width: 82,
-                          height: 72,
-                          child: AiRobotMascot(
-                            size: 64,
-                            backgroundColor: glowColor,
+                  child: Stack(
+                    children: [
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: SizedBox(
+                              width: 82,
+                              height: 72,
+                              child: AiRobotMascot(
+                                size: 64,
+                                backgroundColor: glowColor,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                      Positioned(
+                        top: 4,
+                        right: 0,
+                        child: Tooltip(
+                          message: downloaded
+                              ? 'Downloaded, works offline'
+                              : 'Online, no download needed',
+                          child: Icon(
+                            downloaded
+                                ? Icons.download_done_rounded
+                                : Icons.cloud_outlined,
+                            size: 15,
+                            color: downloaded
+                                ? AppColors.brandEmerald
+                                : Colors.white.withAlpha(120),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -331,7 +368,8 @@ class _MockExamCardState extends ConsumerState<MockExamCard> {
                               onRetake: () => _startExam(context),
                             ),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 4, vertical: 1),
                               decoration: BoxDecoration(
                                 color: Colors.black.withAlpha(60),
                                 borderRadius: BorderRadius.circular(4),
@@ -339,7 +377,8 @@ class _MockExamCardState extends ConsumerState<MockExamCard> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(Icons.history_rounded, size: 10, color: Colors.white70),
+                                  const Icon(Icons.history_rounded,
+                                      size: 10, color: Colors.white70),
                                   const SizedBox(width: 2),
                                   Text(
                                     '${attempts.length}',
@@ -365,7 +404,8 @@ class _MockExamCardState extends ConsumerState<MockExamCard> {
                   width: double.infinity,
                   height: 32,
                   child: ElevatedButton(
-                    onPressed: _isStarting ? null : () => _confirmStart(context),
+                    onPressed:
+                        _isStarting ? null : () => _confirmStart(context),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.bgTertiary,
                       foregroundColor: glowColor,

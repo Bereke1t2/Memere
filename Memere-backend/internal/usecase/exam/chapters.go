@@ -3,6 +3,7 @@ package exam
 import (
 	"context"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 
@@ -36,14 +37,25 @@ import (
 //   - unpublishes a chapter exam left with no questions, and publishes it again
 //     once it has questions.
 //
-// Duration and pass marks are set on creation and then left to the author,
+// The duration follows the question count on every sync (minutes per question
+// by subject). Pass marks are set on creation and then left to the author,
 // except that pass marks are lowered when the total drops below them.
 
-// chapterMinutesPerQuestion sizes a new chapter exam's timer.
-const (
-	chapterMinutesPerQuestion = 1.5
-	chapterMinDurationMinutes = 10
-)
+// chapterMinutesPerQuestion sizes a chapter exam's timer by subject. Keep it
+// in step with migration 0030.
+func chapterMinutesPerQuestion(subject string) float64 {
+	s := strings.ToLower(subject)
+	switch {
+	case strings.Contains(s, "math"):
+		return 2.5
+	case strings.Contains(s, "physic"), strings.Contains(s, "chem"):
+		return 2
+	case strings.Contains(s, "english"):
+		return 1
+	default:
+		return 1.5
+	}
+}
 
 // errChapterExamManaged rejects hand edits to a chapter exam's question set.
 func errChapterExamManaged() error {
@@ -181,7 +193,7 @@ func (s *Service) createChapterExam(ctx context.Context, g repository.ChapterGro
 		Title:           chapterExamTitle(g, chapter),
 		Subject:         g.Subject,
 		Grade:           g.Grade,
-		DurationMinutes: chapterDuration(len(b.items)),
+		DurationMinutes: chapterDuration(g.Subject, len(b.items)),
 		Chapter:         &chapter,
 	}
 	if err := s.exams.Create(ctx, ex); err != nil {
@@ -243,8 +255,11 @@ func (s *Service) applyChapterQuestions(ctx context.Context, ex *entity.Exam, it
 	if created || ex.PassMarks > total {
 		ex.PassMarks = (total + 1) / 2
 	}
+	if len(items) > 0 {
+		ex.DurationMinutes = chapterDuration(ex.Subject, len(items))
+	}
 	if ex.TotalMarks == before.TotalMarks && ex.IsPublished == before.IsPublished &&
-		ex.PassMarks == before.PassMarks && !created {
+		ex.PassMarks == before.PassMarks && ex.DurationMinutes == before.DurationMinutes && !created {
 		return nil
 	}
 	return s.exams.Update(ctx, ex)
@@ -264,10 +279,10 @@ func chapterExamTitle(g repository.ChapterGroup, chapter string) string {
 	return truncateRunes(fmt.Sprintf("%s · Grade %d · %s", g.Subject, g.Grade, chapter), maxExamTitleLen)
 }
 
-func chapterDuration(questions int) int {
-	m := int(float64(questions)*chapterMinutesPerQuestion + 0.999)
-	if m < chapterMinDurationMinutes {
-		m = chapterMinDurationMinutes
+func chapterDuration(subject string, questions int) int {
+	m := int(math.Ceil(float64(questions) * chapterMinutesPerQuestion(subject)))
+	if m < 1 {
+		m = 1
 	}
 	return m
 }
