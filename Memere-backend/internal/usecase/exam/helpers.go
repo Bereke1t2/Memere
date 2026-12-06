@@ -18,7 +18,7 @@ func (s *Service) attemptView(ctx context.Context, exam *entity.Exam, attempt *e
 	if err != nil {
 		return nil, err
 	}
-	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes) * time.Minute)
+	expiresAt := attempt.StartedAt.Add(attemptDuration(exam, attempt))
 	return s.buildView(exam, attempt, &expiresAt, clientQs), nil
 }
 

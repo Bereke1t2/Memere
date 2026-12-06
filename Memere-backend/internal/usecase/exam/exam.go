@@ -150,7 +150,7 @@ func (s *Service) StartExam(ctx context.Context, actor *Actor, examID uuid.UUID)
 	if err != nil {
 		return nil, err
 	}
-	_ = s.state.SetSnapshot(ctx, attempt.ID, orderSnapshot(clientQs), s.stateTTL(exam))
+	_ = s.state.SetSnapshot(ctx, attempt.ID, orderSnapshot(clientQs), s.stateTTL(exam, attempt))
 
 	// attempt.ExpiresAt is derived (exam_attempts has no expires_at column); set it
 	// on the in-memory entity so the view can report remaining time.
@@ -184,7 +184,7 @@ func (s *Service) SaveExamProgress(ctx context.Context, actor *Actor, attemptID 
 		}
 		return invalidState("attempt has expired")
 	}
-	return s.state.SaveAnswers(ctx, attemptID, answers, s.stateTTL(exam))
+	return s.state.SaveAnswers(ctx, attemptID, answers, s.stateTTL(exam, attempt))
 }
 
 // SubmitExam grades an attempt server-side and returns the result. Past the
@@ -393,11 +393,20 @@ func invalidState(msg string) error {
 // (started_at + duration_minutes). The client timer is display-only
 // (Non-Negotiable #2); this server clock is the authority.
 func (s *Service) expired(exam *entity.Exam, a *entity.ExamAttempt) bool {
-	return s.now().After(a.StartedAt.Add(time.Duration(exam.DurationMinutes) * time.Minute))
+	return s.now().After(a.StartedAt.Add(attemptDuration(exam, a)))
 }
 
-func (s *Service) stateTTL(exam *entity.Exam) time.Duration {
-	return time.Duration(exam.DurationMinutes)*time.Minute + stateGrace
+func (s *Service) stateTTL(exam *entity.Exam, a *entity.ExamAttempt) time.Duration {
+	return attemptDuration(exam, a) + stateGrace
+}
+
+// attemptDuration is the time allowed for one sitting: the timer the student
+// picked when starting, else the exam's own duration.
+func attemptDuration(exam *entity.Exam, a *entity.ExamAttempt) time.Duration {
+	if a != nil && a.DurationMinutes != nil && *a.DurationMinutes > 0 {
+		return time.Duration(*a.DurationMinutes) * time.Minute
+	}
+	return time.Duration(exam.DurationMinutes) * time.Minute
 }
 
 // assertExamAccess gates an exam sitting. Any published mock exam is open to all
