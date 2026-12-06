@@ -299,3 +299,10 @@ func NewExamAttemptHistoryListResponse(attempts []*entity.ExamAttempt) []ExamAtt
 	}
 	return res
 }
+
+// StartExamRequest is the optional body of POST /mock-exams/:id/start.
+// DurationMinutes is the timer the student picked for this sitting; omit it to
+// keep the exam's own duration.
+type StartExamRequest struct {
+	DurationMinutes *int `json:"duration_minutes"`
+}
