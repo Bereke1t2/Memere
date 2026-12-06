@@ -2,6 +2,7 @@ package exam
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -107,6 +108,20 @@ var GuestUserID = uuid.MustParse("00000000-0000-0000-0000-000000000001")
 //
 // Unregistered/anonymous guests (actor == nil) are allowed to take published mock exams.
 func (s *Service) StartExam(ctx context.Context, actor *Actor, examID uuid.UUID) (*ExamAttemptClientView, error) {
+	return s.StartExamWithTimer(ctx, actor, examID, nil)
+}
+
+// MaxCustomTimerMinutes bounds the timer a student may pick for one sitting
+// (the database column has the same check).
+const MaxCustomTimerMinutes = 600
+
+// StartExamWithTimer is StartExam with an optional timer the student picked
+// for this sitting, in minutes. nil keeps the exam's own duration. A resumed
+// attempt keeps the timer it was started with.
+func (s *Service) StartExamWithTimer(ctx context.Context, actor *Actor, examID uuid.UUID, timerMinutes *int) (*ExamAttemptClientView, error) {
+	if timerMinutes != nil && (*timerMinutes < 1 || *timerMinutes > MaxCustomTimerMinutes) {
+		return nil, apperror.BadRequest(fmt.Sprintf("duration_minutes must be between 1 and %d", MaxCustomTimerMinutes), nil)
+	}
 	exam, err := s.exams.FindByID(ctx, examID)
 	if err != nil {
 		return nil, err
@@ -133,16 +148,17 @@ func (s *Service) StartExam(ctx context.Context, actor *Actor, examID uuid.UUID)
 	}
 
 	now := s.now()
-	expiresAt := now.Add(time.Duration(exam.DurationMinutes) * time.Minute)
 	attempt := &entity.ExamAttempt{
-		ExamID:    examID,
-		StudentID: studentID,
-		StartedAt: now,
-		Status:    entity.AttemptInProgress,
+		ExamID:          examID,
+		StudentID:       studentID,
+		StartedAt:       now,
+		Status:          entity.AttemptInProgress,
+		DurationMinutes: timerMinutes,
 	}
 	if err := s.attempts.Create(ctx, attempt); err != nil {
 		return nil, err
 	}
+	expiresAt := attempt.StartedAt.Add(attemptDuration(exam, attempt))
 
 	// Persist the presentation order (teacher-fixed order_index for exams) into
 	// Redis for fast resume; the order is reproducible from the DB regardless.
