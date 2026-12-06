@@ -8,7 +8,7 @@ import '../../domain/entities/exam_attempt_history_entity.dart';
 import '../../domain/entities/exam_subject_entity.dart';
 import '../../domain/entities/mock_exam_entity.dart';
 import '../../domain/usecases/list_mock_exams_usecase.dart';
-import '../utils/chapter_order.dart';
+import '../utils/exam_sort.dart';
 import 'exam_local_providers.dart';
 import 'exam_providers.dart';
 
@@ -75,7 +75,8 @@ final examSubjectsProvider =
 class SubjectExams {
   const SubjectExams({required this.chapters, required this.fullMocks});
 
-  /// Chapter exams in reading order ("Unit 1", "Unit 2", ... "Unit 10").
+  /// Chapter exams in reading order: by grade, then "Unit 1", "Unit 2",
+  /// ... "Unit 10".
   final List<MockExamEntity> chapters;
 
   /// Full mock exams, newest first.
@@ -94,7 +95,7 @@ final subjectExamsProvider = FutureProvider.autoDispose
   final chapters = results[0]
       .where((e) => e.isChapterExam && e.totalMarks > 0)
       .toList()
-    ..sort((a, b) => compareChapters(a.chapter!, b.chapter!));
+    ..sort(compareCurriculum);
   final fullMocks = results[1].where((e) => !e.isChapterExam).toList();
   return SubjectExams(chapters: chapters, fullMocks: fullMocks);
 });
