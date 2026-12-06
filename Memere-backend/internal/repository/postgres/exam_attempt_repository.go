@@ -19,14 +19,15 @@ import (
 // ExamAttemptRepo is the sqlc-backed implementation of
 // repository.ExamAttemptRepository.
 type ExamAttemptRepo struct {
-	q *sqlcgen.Queries
+	q    *sqlcgen.Queries
+	pool *pgxpool.Pool
 }
 
 var _ repository.ExamAttemptRepository = (*ExamAttemptRepo)(nil)
 
 // NewExamAttemptRepo builds an ExamAttemptRepo over a pgx pool.
 func NewExamAttemptRepo(pool *pgxpool.Pool) *ExamAttemptRepo {
-	return &ExamAttemptRepo{q: sqlcgen.New(pool)}
+	return &ExamAttemptRepo{q: sqlcgen.New(pool), pool: pool}
 }
 
 func (r *ExamAttemptRepo) Create(ctx context.Context, a *entity.ExamAttempt) error {
@@ -39,7 +40,18 @@ func (r *ExamAttemptRepo) Create(ctx context.Context, a *entity.ExamAttempt) err
 	if err != nil {
 		return apperror.Internal(err)
 	}
+	timer := a.DurationMinutes
 	*a = *examAttemptFromRow(row)
+	if timer != nil {
+		// duration_minutes is written by hand so the committed sqlc output does
+		// not need regenerating for one optional column.
+		if _, err := connFor(ctx, r.pool).Exec(ctx,
+			`UPDATE courses.exam_attempts SET duration_minutes = $2 WHERE id = $1`,
+			toPgUUID(a.ID), int32(*timer)); err != nil {
+			return apperror.Internal(err)
+		}
+		a.DurationMinutes = timer
+	}
 	return nil
 }
 
@@ -51,7 +63,7 @@ func (r *ExamAttemptRepo) FindByID(ctx context.Context, id, studentID uuid.UUID)
 	if err != nil {
 		return nil, mapExamAttemptErr(err)
 	}
-	return examAttemptFromRow(row), nil
+	return r.withTimer(ctx, examAttemptFromRow(row))
 }
 
 func (r *ExamAttemptRepo) GetActive(ctx context.Context, studentID, examID uuid.UUID) (*entity.ExamAttempt, error) {
@@ -62,7 +74,7 @@ func (r *ExamAttemptRepo) GetActive(ctx context.Context, studentID, examID uuid.
 	if err != nil {
 		return nil, mapExamAttemptErr(err)
 	}
-	return examAttemptFromRow(row), nil
+	return r.withTimer(ctx, examAttemptFromRow(row))
 }
 
 func (r *ExamAttemptRepo) ListByStudent(ctx context.Context, studentID uuid.UUID) ([]*entity.ExamAttempt, error) {
@@ -78,18 +90,62 @@ func (r *ExamAttemptRepo) ListByStudent(ctx context.Context, studentID uuid.UUID
 }
 
 func (r *ExamAttemptRepo) ListExpired(ctx context.Context, now time.Time, limit int) ([]*entity.ExamAttempt, error) {
-	rows, err := queriesFor(ctx, r.q).FindExpiredExamAttempts(ctx, sqlcgen.FindExpiredExamAttemptsParams{
-		StartedAt: pgTimestamptzValue(now),
-		Limit:     int32(limit),
-	})
+	// Hand-written: the deadline uses the attempt's own timer when the student
+	// picked one, else the exam's duration.
+	rows, err := connFor(ctx, r.pool).Query(ctx, `
+SELECT a.id, a.exam_id, a.student_id, a.started_at, a.submitted_at, a.score, a.percentage,
+       a.answers_snapshot, a.status, a.created_at, a.updated_at, a.duration_minutes
+FROM courses.exam_attempts a
+JOIN courses.exams e ON e.id = a.exam_id
+WHERE a.status = 'in_progress'
+  AND a.started_at + (COALESCE(a.duration_minutes, e.duration_minutes) * interval '1 minute') < $1
+ORDER BY a.started_at ASC
+LIMIT $2`, pgTimestamptzValue(now), int32(limit))
 	if err != nil {
 		return nil, apperror.Internal(err)
 	}
-	attempts := make([]*entity.ExamAttempt, len(rows))
-	for i, row := range rows {
-		attempts[i] = examAttemptFromRow(row)
+	defer rows.Close()
+	var attempts []*entity.ExamAttempt
+	for rows.Next() {
+		var row sqlcgen.CoursesExamAttempt
+		var timer *int32
+		if err := rows.Scan(&row.ID, &row.ExamID, &row.StudentID, &row.StartedAt, &row.SubmittedAt,
+			&row.Score, &row.Percentage, &row.AnswersSnapshot, &row.Status, &row.CreatedAt,
+			&row.UpdatedAt, &timer); err != nil {
+			return nil, apperror.Internal(err)
+		}
+		a := examAttemptFromRow(row)
+		if timer != nil {
+			v := int(*timer)
+			a.DurationMinutes = &v
+		}
+		attempts = append(attempts, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperror.Internal(err)
 	}
 	return attempts, nil
+}
+
+// withTimer loads the timer the student picked for the attempt, if any.
+func (r *ExamAttemptRepo) withTimer(ctx context.Context, a *entity.ExamAttempt) (*entity.ExamAttempt, error) {
+	rows, err := connFor(ctx, r.pool).Query(ctx,
+		`SELECT duration_minutes FROM courses.exam_attempts WHERE id = $1`, toPgUUID(a.ID))
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	defer rows.Close()
+	if rows.Next() {
+		var timer *int32
+		if err := rows.Scan(&timer); err != nil {
+			return nil, apperror.Internal(err)
+		}
+		if timer != nil {
+			v := int(*timer)
+			a.DurationMinutes = &v
+		}
+	}
+	return a, rows.Err()
 }
 
 func (r *ExamAttemptRepo) Update(ctx context.Context, a *entity.ExamAttempt) error {
