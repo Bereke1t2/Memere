@@ -19,6 +19,9 @@ type ExamAttempt struct {
 	Percentage      *float64
 	AnswersSnapshot map[string]any
 	Status          AttemptStatus
+	// DurationMinutes is the timer the student picked for this sitting; nil
+	// means the exam's own duration.
+	DurationMinutes *int
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }
