@@ -18,165 +18,56 @@ import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
 import 'exam_download_button.dart';
 
+/// How the student last scaled the recommended timer (1.0 = as recommended),
+/// so the next exam starts from the same pace.
+final examTimerScaleProvider = StateProvider<double>((ref) => 1.0);
+
+/// Longest timer a student may pick (the server has the same limit).
+const maxExamTimerMinutes = 600;
+
 /// Shows the "Join exam" confirmation sheet for [exam] and, if confirmed,
-/// starts it: on the server for a signed-in, online student, otherwise from the
-/// downloaded copy graded on-device. [onBusy] is told while the start request
-/// runs, so the caller can show a spinner. Every place that starts a mock exam
-/// (full or chapter) goes through here.
+/// starts it with the timer the student picked. Every place that starts a
+/// mock exam (full or chapter) goes through here. [onBusy] is told while the
+/// start request runs, so the caller can show a spinner.
 Future<void> confirmAndStartExam(
   BuildContext context,
   WidgetRef ref,
   MockExamEntity exam, {
   ValueChanged<bool>? onBusy,
 }) async {
-  final start = await showModalBottomSheet<bool>(
+  final timed = exam.durationMinutes > 0;
+  final scale = ref.read(examTimerScaleProvider);
+  final initial = timed
+      ? (exam.durationMinutes * scale)
+          .round()
+          .clamp(1, maxExamTimerMinutes)
+          .toInt()
+      : 0;
+
+  final choice = await showModalBottomSheet<_StartChoice>(
     context: context,
     backgroundColor: AppColors.bgSecondary,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (sheetContext) => SafeArea(
-      child: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: 44,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.borderStrong,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Animated Mascot
-            const AiRobotMascot(
-              size: 72,
-              backgroundColor: AppColors.brandEmerald,
-            ),
-            const SizedBox(height: 14),
-
-            Text(
-              exam.displayTitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              exam.isChapterExam
-                  ? '${exam.subject} • Chapter exam'
-                  : '${exam.subject} • Grade ${exam.grade}',
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.brandEmerald,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 18),
-
-            _ConfirmRow(label: 'Exam Duration', value: exam.durationLabel),
-            _ConfirmRow(
-              label: 'Total Questions / Marks',
-              value: '${exam.totalMarks} Marks',
-            ),
-            _ConfirmRow(
-              label: 'Passing Standard',
-              value: 'Pass ${exam.passMarks} Marks',
-            ),
-            const SizedBox(height: 14),
-
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.bgTertiary,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.borderStrong),
-              ),
-              child: const Row(
-                children: [
-                  AiRobotMascot(size: 26),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'The countdown starts as soon as you tap Join Exam. Good luck!',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            ExamDownloadButton(
-              examId: exam.id,
-              title: exam.title,
-            ),
-            const SizedBox(height: 22),
-
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 46,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(false),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.textSecondary,
-                        side: const BorderSide(color: AppColors.borderStrong),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: const Text('Cancel'),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: SizedBox(
-                    height: 46,
-                    child: ElevatedButton.icon(
-                      onPressed: () => Navigator.of(sheetContext).pop(true),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.brandEmerald,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                      label: const Text(
-                        'Join Exam',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ),
+    builder: (_) => _JoinExamSheet(exam: exam, initialMinutes: initial),
   );
 
-  if (start != true || !context.mounted) return;
-  await startExamById(context, ref, exam.id, onBusy: onBusy);
+  if (choice == null || !context.mounted) return;
+  if (timed && choice.minutes != null) {
+    ref.read(examTimerScaleProvider.notifier).state =
+        choice.minutes! / exam.durationMinutes;
+  }
+  await startExamById(
+    context,
+    ref,
+    exam.id,
+    onBusy: onBusy,
+    // Only send a timer when it differs from the exam's own.
+    durationMinutes:
+        choice.minutes == exam.durationMinutes ? null : choice.minutes,
+  );
 }
 
 /// Starts [exam] straight away, without the confirmation sheet (used for
@@ -316,6 +207,372 @@ void _snack(BuildContext context, String message) =>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
+
+/// What the student chose in the join sheet. [minutes] is null for an
+/// untimed exam.
+class _StartChoice {
+  const _StartChoice(this.minutes);
+
+  final int? minutes;
+}
+
+class _JoinExamSheet extends ConsumerStatefulWidget {
+  const _JoinExamSheet({required this.exam, required this.initialMinutes});
+
+  final MockExamEntity exam;
+  final int initialMinutes;
+
+  @override
+  ConsumerState<_JoinExamSheet> createState() => _JoinExamSheetState();
+}
+
+class _JoinExamSheetState extends ConsumerState<_JoinExamSheet> {
+  late int _minutes = widget.initialMinutes;
+
+  MockExamEntity get exam => widget.exam;
+  bool get _timed => exam.durationMinutes > 0;
+
+  void _set(int m) =>
+      setState(() => _minutes = m.clamp(1, maxExamTimerMinutes).toInt());
+
+  @override
+  Widget build(BuildContext context) {
+    final downloaded = ref.watch(downloadedExamIdsProvider).contains(exam.id);
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 44,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.borderStrong,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const AiRobotMascot(
+              size: 64,
+              backgroundColor: AppColors.brandEmerald,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              exam.displayTitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              exam.isChapterExam
+                  ? '${exam.subject} • Chapter exam'
+                  : '${exam.subject} • Grade ${exam.grade}',
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.brandEmerald,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
+            OfflineStatusChip(downloaded: downloaded),
+            const SizedBox(height: 16),
+            _ConfirmRow(label: 'Marks', value: '${exam.totalMarks}'),
+            _ConfirmRow(
+              label: 'Pass mark',
+              value: '${exam.passMarks} of ${exam.totalMarks}',
+            ),
+            if (!_timed) const _ConfirmRow(label: 'Timer', value: 'Untimed'),
+            if (_timed) ...[
+              const SizedBox(height: 6),
+              _TimerPicker(
+                minutes: _minutes,
+                recommended: exam.durationMinutes,
+                onChanged: _set,
+              ),
+            ],
+            const SizedBox(height: 14),
+            ExamDownloadButton(examId: exam.id, title: exam.title),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textSecondary,
+                        side: const BorderSide(color: AppColors.borderStrong),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.of(context)
+                          .pop(_StartChoice(_timed ? _minutes : null)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.brandEmerald,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                      label: const Text(
+                        'Start exam',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _timed
+                  ? 'The countdown starts when you tap Start exam.'
+                  : 'Take your time. This exam has no timer.',
+              style:
+                  const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Lets the student set the timer: step it by a minute or by five, or pick a
+/// quick pace relative to the recommended time.
+class _TimerPicker extends StatelessWidget {
+  const _TimerPicker({
+    required this.minutes,
+    required this.recommended,
+    required this.onChanged,
+  });
+
+  final int minutes;
+  final int recommended;
+  final ValueChanged<int> onChanged;
+
+  String _label(int m) {
+    final h = m ~/ 60;
+    final r = m % 60;
+    if (h > 0 && r > 0) return '${h}h ${r}m';
+    if (h > 0) return '${h}h';
+    return '$m min';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final presets = <(String, int)>[
+      ('Faster', (recommended * 0.75).round()),
+      ('Recommended', recommended),
+      ('Relaxed', (recommended * 1.5).round()),
+      ('Double', recommended * 2),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: AppColors.bgTertiary,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.borderStrong),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.timer_outlined,
+                  size: 18, color: AppColors.textSecondary),
+              const SizedBox(width: 6),
+              const Text(
+                'Your timer',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'Recommended ${_label(recommended)}',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _StepButton(
+                icon: Icons.remove_rounded,
+                tooltip: 'Less time',
+                onTap: minutes > 1 ? () => onChanged(minutes - 1) : null,
+                onLongPress: () => onChanged(minutes - 5),
+              ),
+              Expanded(
+                child: Text(
+                  _label(minutes),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              _StepButton(
+                icon: Icons.add_rounded,
+                tooltip: 'More time',
+                onTap: minutes < maxExamTimerMinutes
+                    ? () => onChanged(minutes + 1)
+                    : null,
+                onLongPress: () => onChanged(minutes + 5),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (label, value) in presets)
+                if (value >= 1)
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: minutes == value,
+                    onSelected: (_) => onChanged(value),
+                    labelStyle: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: minutes == value
+                          ? Colors.white
+                          : AppColors.textSecondary,
+                    ),
+                    selectedColor: AppColors.brandEmerald,
+                    backgroundColor: AppColors.bgSecondary,
+                    side: const BorderSide(color: AppColors.borderStrong),
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                  ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Hold - or + to change by 5 minutes.',
+            style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepButton extends StatelessWidget {
+  const _StepButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: AppColors.bgSecondary,
+        shape: const CircleBorder(
+          side: BorderSide(color: AppColors.borderStrong),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Icon(
+              icon,
+              size: 20,
+              color:
+                  onTap == null ? AppColors.textMuted : AppColors.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Says whether an exam is saved on the device or taken online.
+class OfflineStatusChip extends StatelessWidget {
+  const OfflineStatusChip({super.key, required this.downloaded});
+
+  final bool downloaded;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = downloaded ? AppColors.brandEmerald : AppColors.textSecondary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withAlpha(24),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withAlpha(90)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            downloaded ? Icons.download_done_rounded : Icons.cloud_outlined,
+            size: 15,
+            color: color,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            downloaded
+                ? 'Downloaded · works offline'
+                : 'Online · no download needed',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _ConfirmRow extends StatelessWidget {
   const _ConfirmRow({required this.label, required this.value});
