@@ -342,6 +342,9 @@ func (f *fakeExamAttemptRepo) ListExpired(_ context.Context, now time.Time, limi
 		if !ok {
 			continue
 		}
+		if a.DurationMinutes != nil {
+			dur = time.Duration(*a.DurationMinutes) * time.Minute
+		}
 		if now.After(a.StartedAt.Add(dur)) {
 			cp := *a
 			out = append(out, &cp)
