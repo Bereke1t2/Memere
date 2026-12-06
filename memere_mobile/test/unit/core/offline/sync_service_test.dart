@@ -329,7 +329,10 @@ class _FakeExamRepository implements ExamRepository {
   ExamAnswerPayload? lastSubmitAnswers;
 
   @override
-  Future<Either<Failure, ExamAttemptEntity>> startExam(String examId) async {
+  Future<Either<Failure, ExamAttemptEntity>> startExam(
+    String examId, {
+    int? durationMinutes,
+  }) async {
     startCalls++;
     return startResult ??
         const Left<Failure, ExamAttemptEntity>(
