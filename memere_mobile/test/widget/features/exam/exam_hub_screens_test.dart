@@ -96,16 +96,21 @@ void main() {
 
     expect(find.text('Chapters · 3'), findsOneWidget);
     expect(find.text('Full mocks · 0'), findsOneWidget);
-    expect(find.text('1 of 3 exams completed'), findsOneWidget);
+    expect(
+      find.text('1 of 3 exams taken · average best score 85%'),
+      findsOneWidget,
+    );
 
     final titles = tester
         .widgetList<ExamListTile>(find.byType(ExamListTile))
-        .map((t) => t.exam.displayTitle)
+        .map((t) => t.title)
         .toList();
-    expect(titles, ['Unit 1: Cells', 'Unit 2: Genetics', 'Unit 10: Ecology']);
+    expect(titles, ['Cells', 'Genetics', 'Ecology']);
+    expect(find.text('Grade 12'), findsOneWidget); // grade section header
+    expect(find.text('Chapter order'), findsOneWidget); // sort menu
     expect(find.text('85%'), findsOneWidget); // passed chapter shows its best
     expect(find.text('Resume'), findsOneWidget); // open attempt
-    expect(find.text('3'), findsOneWidget); // untouched chapter shows its number
+    expect(find.text('U10'), findsOneWidget); // untouched chapter shows its unit
 
     await tester.tap(find.text('Full mocks · 0'));
     await tester.pumpAndSettle();

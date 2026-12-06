@@ -8,6 +8,8 @@ import '../../domain/entities/mock_exam_entity.dart';
 import '../providers/exam_hub_providers.dart';
 import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
+import '../utils/chapter_order.dart';
+import '../utils/exam_sort.dart';
 import '../widgets/exam_empty_state.dart';
 import '../widgets/exam_hub_widgets.dart';
 import '../widgets/exam_launcher.dart';
@@ -89,6 +91,13 @@ class _SubjectTabs extends ConsumerWidget {
     final progress = ref.watch(examProgressByIdProvider);
     final all = [...exams.chapters, ...exams.fullMocks];
     final done = all.where((e) => progress[e.id]?.isCompleted ?? false).length;
+    final scores = [
+      for (final e in all)
+        if (progress[e.id]?.bestPercentage != null)
+          progress[e.id]!.bestPercentage!,
+    ];
+    final avg =
+        scores.isEmpty ? null : scores.reduce((a, b) => a + b) / scores.length;
 
     return DefaultTabController(
       length: 2,
@@ -109,7 +118,10 @@ class _SubjectTabs extends ConsumerWidget {
                 Text(
                   all.isEmpty
                       ? 'Nothing to practise yet'
-                      : '$done of ${all.length} exams completed',
+                      : [
+                          '$done of ${all.length} exams taken',
+                          if (avg != null) 'average best score ${avg.round()}%',
+                        ].join(' · '),
                   style: const TextStyle(
                     fontSize: 12.5,
                     color: AppColors.textMuted,
@@ -173,6 +185,11 @@ class _SubjectTabs extends ConsumerWidget {
   }
 }
 
+/// The sort picked on each tab, kept while the app runs. true = chapters.
+final examSortProvider = StateProvider.family<ExamSort, bool>(
+  (ref, chapters) => chapters ? ExamSort.curriculum : ExamSort.newest,
+);
+
 class _ChapterList extends ConsumerWidget {
   const _ChapterList({
     required this.chapters,
@@ -186,6 +203,36 @@ class _ChapterList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final sort = ref.watch(examSortProvider(true));
+    final downloaded = ref.watch(downloadedExamIdsProvider);
+    final sorted = sortExams(chapters, sort, progress);
+
+    // Rows: a header each time the grade changes (chapter order only), then
+    // that grade's chapters.
+    final rows = <Object>[];
+    if (sort.groupsByGrade) {
+      int? grade;
+      for (final exam in sorted) {
+        final g = chapterGrade(exam);
+        if (g != grade) {
+          grade = g;
+          final inGrade = sorted.where((e) => chapterGrade(e) == g).toList();
+          rows.add(
+            _GradeGroup(
+              grade: g,
+              total: inGrade.length,
+              done: inGrade
+                  .where((e) => progress[e.id]?.isCompleted ?? false)
+                  .length,
+            ),
+          );
+        }
+        rows.add(exam);
+      }
+    } else {
+      rows.addAll(sorted);
+    }
+
     return RefreshIndicator(
       color: AppColors.brandEmerald,
       backgroundColor: AppColors.bgSecondary,
@@ -203,7 +250,7 @@ class _ChapterList extends ConsumerWidget {
                 ),
               ],
             )
-          : ListView.separated(
+          : ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
                 AppSizes.screenPaddingH,
@@ -211,20 +258,46 @@ class _ChapterList extends ConsumerWidget {
                 AppSizes.screenPaddingH,
                 AppSizes.xl,
               ),
-              itemCount: chapters.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemCount: rows.length + 1,
               itemBuilder: (context, i) {
-                final exam = chapters[i];
+                if (i == 0) {
+                  return _SortBar(
+                    count: chapters.length,
+                    noun: 'chapter',
+                    sort: sort,
+                    options: ExamSort.chapterOptions,
+                    onChanged: (v) =>
+                        ref.read(examSortProvider(true).notifier).state = v,
+                  );
+                }
+                final row = rows[i - 1];
+                if (row is _GradeGroup) {
+                  return _GradeHeader(group: row, first: i == 1);
+                }
+                final exam = row as MockExamEntity;
+                final label = parseChapter(exam.chapter ?? '');
                 final p = progress[exam.id];
-                return ExamListTile(
-                  exam: exam,
-                  number: i + 1,
-                  progress: p,
-                  // An open attempt resumes straight away; otherwise confirm
-                  // first, because starting runs the timer.
-                  onTap: () => p?.inProgressAttemptId != null
-                      ? startExamNow(context, ref, exam)
-                      : confirmAndStartExam(context, ref, exam),
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ExamListTile(
+                    exam: exam,
+                    title: label.title,
+                    badgeText: label.unit != null ? 'U${label.unit}' : null,
+                    number: label.unit == null ? i : null,
+                    caption: sort.groupsByGrade
+                        ? (label.unit != null ? 'Unit ${label.unit}' : null)
+                        : [
+                            'Grade ${chapterGrade(exam)}',
+                            if (label.unit != null) 'Unit ${label.unit}',
+                          ].join(' · '),
+                    downloaded: downloaded.contains(exam.id),
+                    progress: p,
+                    // An open attempt resumes straight away; otherwise
+                    // confirm first, because starting runs the timer.
+                    onTap: () => p?.inProgressAttemptId != null
+                        ? startExamNow(context, ref, exam)
+                        : confirmAndStartExam(context, ref, exam),
+                  ),
                 );
               },
             ),
@@ -232,14 +305,187 @@ class _ChapterList extends ConsumerWidget {
   }
 }
 
-class _FullMockGrid extends StatelessWidget {
+class _GradeGroup {
+  const _GradeGroup({
+    required this.grade,
+    required this.total,
+    required this.done,
+  });
+
+  final int grade;
+  final int total;
+  final int done;
+}
+
+/// Starts a grade's section in the chapter list: its name and how much of it
+/// is done.
+class _GradeHeader extends StatelessWidget {
+  const _GradeHeader({required this.group, required this.first});
+
+  final _GradeGroup group;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = group.total == 0 ? 0.0 : group.done / group.total;
+    return Padding(
+      padding: EdgeInsets.only(top: first ? 4 : 18, bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.brandEmerald.withAlpha(28),
+                  borderRadius: BorderRadius.circular(AppSizes.radiusFull),
+                  border: Border.all(
+                    color: AppColors.brandEmerald.withAlpha(90),
+                  ),
+                ),
+                child: Text(
+                  'Grade ${group.grade}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.brandEmerald,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Container(height: 1, color: AppColors.borderStrong),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '${group.done}/${group.total} done',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              value: value,
+              minHeight: 3,
+              color: AppColors.brandEmerald,
+              backgroundColor: AppColors.bgTertiary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "12 chapters" and a menu to change the order.
+class _SortBar extends StatelessWidget {
+  const _SortBar({
+    required this.count,
+    required this.noun,
+    required this.sort,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final int count;
+  final String noun;
+  final ExamSort sort;
+  final List<ExamSort> options;
+  final ValueChanged<ExamSort> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Text(
+            '$count ${count == 1 ? noun : '${noun}s'}',
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const Spacer(),
+          PopupMenuButton<ExamSort>(
+            tooltip: 'Sort',
+            initialValue: sort,
+            onSelected: onChanged,
+            color: AppColors.bgSecondary,
+            itemBuilder: (_) => [
+              for (final o in options)
+                PopupMenuItem(
+                  value: o,
+                  child: Row(
+                    children: [
+                      Icon(
+                        o == sort ? Icons.check_rounded : null,
+                        size: 18,
+                        color: AppColors.brandEmerald,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        o.label,
+                        style: const TextStyle(color: AppColors.textPrimary),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.bgSecondary,
+                borderRadius: BorderRadius.circular(AppSizes.radiusFull),
+                border: Border.all(color: AppColors.borderStrong),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.sort_rounded,
+                      size: 16, color: AppColors.textSecondary),
+                  const SizedBox(width: 6),
+                  Text(
+                    sort.label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down_rounded,
+                      size: 18, color: AppColors.textSecondary),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FullMockGrid extends ConsumerWidget {
   const _FullMockGrid({required this.exams, required this.onRefresh});
 
   final List<MockExamEntity> exams;
   final Future<void> Function() onRefresh;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sort = ref.watch(examSortProvider(false));
+    final progress = ref.watch(examProgressByIdProvider);
+    final sorted = sortExams(exams, sort, progress);
+
     return RefreshIndicator(
       color: AppColors.brandEmerald,
       backgroundColor: AppColors.bgSecondary,
@@ -257,22 +503,50 @@ class _FullMockGrid extends StatelessWidget {
                 ),
               ],
             )
-          : GridView.builder(
+          : CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
-                AppSizes.screenPaddingH,
-                0,
-                AppSizes.screenPaddingH,
-                AppSizes.xl,
-              ),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 0.72,
-              ),
-              itemCount: exams.length,
-              itemBuilder: (_, i) => MockExamCard(exam: exams[i], cardIndex: i),
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSizes.screenPaddingH,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: _SortBar(
+                      count: exams.length,
+                      noun: 'mock exam',
+                      sort: sort,
+                      options: ExamSort.fullMockOptions,
+                      onChanged: (v) =>
+                          ref.read(examSortProvider(false).notifier).state = v,
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSizes.screenPaddingH,
+                    4,
+                    AppSizes.screenPaddingH,
+                    AppSizes.xl,
+                  ),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 0.72,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (_, i) => MockExamCard(
+                        key: ValueKey(sorted[i].id),
+                        exam: sorted[i],
+                        cardIndex: i,
+                      ),
+                      childCount: sorted.length,
+                    ),
+                  ),
+                ),
+              ],
             ),
     );
   }
