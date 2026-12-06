@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +14,7 @@ import '../../../../core/storage/hive/models/downloaded_item.dart';
 import '../../../../shared/widgets/ai_robot_mascot.dart';
 import '../../domain/entities/mock_exam_entity.dart';
 import '../providers/exam_attempt_provider.dart';
+import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
 import 'exam_download_button.dart';
 
@@ -174,60 +176,77 @@ Future<void> confirmAndStartExam(
   );
 
   if (start != true || !context.mounted) return;
-  await startExamNow(context, ref, exam, onBusy: onBusy);
+  await startExamById(context, ref, exam.id, onBusy: onBusy);
 }
 
 /// Starts [exam] straight away, without the confirmation sheet (used for
-/// "Retake" from the attempt history, where the student already chose).
+/// "Resume" and "Retake", where the student already chose).
 Future<void> startExamNow(
   BuildContext context,
   WidgetRef ref,
   MockExamEntity exam, {
   ValueChanged<bool>? onBusy,
+}) =>
+    startExamById(context, ref, exam.id, onBusy: onBusy);
+
+/// Starts an exam. Anyone online can take it without downloading:
+///   - a signed-in student gets a server attempt (graded on the server);
+///   - a guest gets the exam fetched for this session and graded on the device;
+///   - offline, the downloaded copy is used, graded on the device.
+/// [durationMinutes] is the timer the student picked; null keeps the exam's.
+Future<void> startExamById(
+  BuildContext context,
+  WidgetRef ref,
+  String examId, {
+  ValueChanged<bool>? onBusy,
+  int? durationMinutes,
 }) async {
   onBusy?.call(true);
 
-  final examId = exam.id;
   final downloaded =
       ref.read(downloadStoreProvider).isDownloaded(DownloadType.exam, examId);
   final online = await ref.read(connectivityServiceProvider).isOnline();
-  // Guests are always graded on-device; so is anyone currently offline. Only
-  // an online, signed-in user takes the authoritative server path.
-  final wantLocal = isGuest(ref) || !online;
 
-  if (wantLocal) {
+  if (!online) {
     if (!context.mounted) return;
     onBusy?.call(false);
     if (!downloaded) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            online
-                ? 'Download this exam first to take it as a guest.'
-                : "You're offline. Download this exam first to take it.",
-          ),
-        ),
-      );
+      _snack(context, "You're offline. Download this exam to take it offline.");
       return;
     }
-    _goToLocalExam(context, ref, exam);
+    _goToLocalExam(context, ref, examId, durationMinutes);
     return;
   }
 
-  final result = await ref.read(startExamUseCaseProvider)(examId);
+  // Guests share one server identity, so they are graded on the device. The
+  // exam is fetched for this session; nothing is saved.
+  if (isGuest(ref)) {
+    final failure = await _ensurePackage(ref, examId);
+    if (!context.mounted) return;
+    onBusy?.call(false);
+    if (failure != null) {
+      _snack(context, failure.message);
+      return;
+    }
+    _goToLocalExam(context, ref, examId, durationMinutes);
+    return;
+  }
+
+  final result = await ref.read(startExamUseCaseProvider)(
+    examId,
+    durationMinutes: durationMinutes,
+  );
   if (!context.mounted) return;
   onBusy?.call(false);
 
   result.fold(
     (failure) {
-      // Started online but the network dropped — grade the downloaded copy.
+      // Started online but the network dropped: grade the downloaded copy.
       if (isOfflineFailure(failure) && downloaded) {
-        _goToLocalExam(context, ref, exam);
+        _goToLocalExam(context, ref, examId, durationMinutes);
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(failure.message)),
-      );
+      _snack(context, failure.message);
     },
     (attempt) {
       ref.read(pendingExamAttemptProvider.notifier).state = attempt;
@@ -243,25 +262,60 @@ Future<void> startExamNow(
   );
 }
 
-/// Offline / guest branch: synthesize the attempt from the downloaded copy and
-/// hand it to the notifier's adopt-path via [pendingExamAttemptProvider] — the
-/// same seam the server flow uses — then navigate with the `local-…` id.
+/// Makes sure the full exam is on hand for on-device grading: the downloaded
+/// copy, the one fetched earlier this session, or a fresh fetch. Returns a
+/// [Failure] when it could not be fetched.
+Future<Failure?> _ensurePackage(WidgetRef ref, String examId) async {
+  final store = ref.read(downloadStoreProvider);
+  if (examPackage(store, ref.read(streamedExamsProvider), examId) != null) {
+    return null;
+  }
+  try {
+    final exam =
+        await ref.read(examRemoteDataSourceProvider).getForDownload(examId);
+    final notifier = ref.read(streamedExamsProvider.notifier);
+    notifier.state = {...notifier.state, examId: exam};
+    return null;
+  } on DioException catch (e) {
+    return ServerFailure.fromDioError(e);
+  } catch (_) {
+    return const UnknownFailure('Could not open this exam. Try again.');
+  }
+}
+
+/// Device-graded branch: synthesize the attempt from the downloaded or
+/// session copy and hand it to the notifier's adopt-path via
+/// [pendingExamAttemptProvider], then navigate with the `local-…` id.
 void _goToLocalExam(
-    BuildContext context, WidgetRef ref, MockExamEntity entity) {
-  final exam = ref.read(downloadStoreProvider).getOfflineExam(entity.id);
+  BuildContext context,
+  WidgetRef ref,
+  String examId,
+  int? durationMinutes,
+) {
+  final exam = examPackage(
+    ref.read(downloadStoreProvider),
+    ref.read(streamedExamsProvider),
+    examId,
+  );
   if (exam == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('This exam is not downloaded.')),
-    );
+    _snack(context, 'This exam is not downloaded.');
     return;
   }
   final localId = newLocalAttemptId();
-  ref.read(pendingExamAttemptProvider.notifier).state =
-      buildLocalExamAttempt(exam, attemptId: localId);
+  ref.read(pendingExamAttemptProvider.notifier).state = buildLocalExamAttempt(
+    exam,
+    attemptId: localId,
+    durationMinutes: durationMinutes,
+  );
   context.push(
-    AppRoutes.examAttemptPath(attemptId: localId, examId: entity.id),
+    AppRoutes.examAttemptPath(attemptId: localId, examId: examId),
   );
 }
+
+void _snack(BuildContext context, String message) =>
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
 
 class _ConfirmRow extends StatelessWidget {
   const _ConfirmRow({required this.label, required this.value});
