@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/dio_client.dart';
+import '../../../auth/presentation/providers/auth_state_provider.dart';
 import '../../data/datasources/exam_remote_datasource.dart';
 import '../../data/repositories/exam_repository_impl.dart';
 import '../../domain/entities/exam_attempt_history_entity.dart';
@@ -72,6 +73,9 @@ final listMyExamAttemptsUseCaseProvider =
 /// Fetches all attempts made by the current user across all mock exams.
 final myAllExamAttemptsProvider =
     FutureProvider<List<ExamAttemptHistoryEntity>>((ref) async {
+  // Guests share one server identity, so the server's "my attempts" would mix
+  // every guest's attempts. A guest's own results live on this device.
+  if (!_signedIn(ref)) return <ExamAttemptHistoryEntity>[];
   final useCase = ref.watch(listMyExamAttemptsUseCaseProvider);
   final result = await useCase();
   return result.fold(
@@ -82,7 +86,11 @@ final myAllExamAttemptsProvider =
 
 /// Fetches attempts made by the user for a specific exam.
 final examAttemptsByExamProvider =
-    FutureProvider.family<List<ExamAttemptHistoryEntity>, String>((ref, examId) async {
+    FutureProvider.family<List<ExamAttemptHistoryEntity>, String>(
+        (ref, examId) async {
+  // Guests share one server identity, so the server's "my attempts" would mix
+  // every guest's attempts. A guest's own results live on this device.
+  if (!_signedIn(ref)) return <ExamAttemptHistoryEntity>[];
   final useCase = ref.watch(listMyExamAttemptsUseCaseProvider);
   final result = await useCase(examId: examId);
   return result.fold(
@@ -90,3 +98,6 @@ final examAttemptsByExamProvider =
     (attempts) => attempts,
   );
 });
+
+bool _signedIn(Ref ref) =>
+    ref.watch(authStateProvider).valueOrNull?.isAuthenticated ?? false;
