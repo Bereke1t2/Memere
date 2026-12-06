@@ -1,3 +1,5 @@
+import 'exam_hub_providers.dart';
+import 'exam_local_providers.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +16,6 @@ import '../../domain/entities/exam_answer_payload.dart';
 import '../../domain/entities/exam_attempt_entity.dart';
 import '../../domain/usecases/save_exam_progress_usecase.dart';
 import '../../domain/usecases/submit_exam_usecase.dart';
-import 'exam_local_providers.dart';
 import 'exam_providers.dart';
 
 /// Holds a freshly started attempt so the attempt screen can adopt it without
@@ -281,6 +282,7 @@ class ExamAttemptNotifier
         return null;
       },
       (examResult) async {
+        _refreshHubProgress();
         state = AsyncData(
           latest.copyWith(
             isSubmitting: false,
@@ -336,7 +338,11 @@ class ExamAttemptNotifier
     );
 
     final store = ref.read(offlineAttemptStoreProvider);
-    await store.saveResult(localId, result.toJson());
+    await store.saveResult(localId, {
+      ...result.toJson(),
+      localResultSubjectKey: exam.subject,
+    });
+    _refreshHubProgress();
 
     final isAuthed =
         ref.read(authStateProvider).valueOrNull?.isAuthenticated ?? false;
@@ -364,6 +370,14 @@ class ExamAttemptNotifier
       ),
     );
     return localId;
+  }
+
+  /// The hub's completion counts change once an exam is graded.
+  void _refreshHubProgress() {
+    ref
+      ..invalidate(localExamResultsProvider)
+      ..invalidate(myAllExamAttemptsProvider)
+      ..invalidate(examSubjectsRawProvider);
   }
 
   void _updateAnswer(String questionId, Object value) {
