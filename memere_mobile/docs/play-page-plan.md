@@ -68,3 +68,20 @@ Short answer only goes in Flashcards.
 - Best score per game per subject, with a "beat your record" prompt.
 - Short animations for right, wrong and new-record moments (`lottie` is already in the app).
 
+## 3. Build order
+
+**Phase 1: offline, mobile only**
+- Swap the tab (section 1).
+- Flashcards, Speed round, Survival from downloaded exams.
+- Streak, XP and best scores kept on the phone in Hive.
+
+**Phase 2**
+- Mistake review.
+- "Download a subject to play" for students with nothing downloaded.
+
+**Phase 3: backend**
+- Sync XP and streaks to the server.
+- Weekly leaderboard per grade or school.
+
+Not decided yet: all three games in Phase 1, or only Flashcards and Speed round first.
+
