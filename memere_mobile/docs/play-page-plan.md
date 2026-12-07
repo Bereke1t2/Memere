@@ -26,3 +26,15 @@ Files involved:
 - `lib/core/router/app_router.dart` (shell branches)
 - `lib/features/saved/` (to remove or fold into Profile)
 
+## 2. The Play page
+
+### Main idea
+
+Downloaded exams already store each question's correct answers and explanation
+on the phone (see `lib/core/storage/hive/models/offline_question.dart` and
+`lib/core/grading/offline_grader.dart`). So games can work fully offline and do
+not need backend changes at first. They also use the real exam questions
+students are already practicing.
+
+Flow: pick a subject (and a grade or unit if you want), then pick a game.
+
