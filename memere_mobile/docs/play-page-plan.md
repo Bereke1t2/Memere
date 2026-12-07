@@ -21,3 +21,8 @@ Where the Saved content goes:
 
 Not decided yet: confirm Saved is the page to remove.
 
+Files involved:
+- `lib/core/router/app_shell.dart` (nav items)
+- `lib/core/router/app_router.dart` (shell branches)
+- `lib/features/saved/` (to remove or fold into Profile)
+
