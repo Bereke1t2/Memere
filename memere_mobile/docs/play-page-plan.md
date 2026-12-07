@@ -85,3 +85,16 @@ Short answer only goes in Flashcards.
 
 Not decided yet: all three games in Phase 1, or only Flashcards and Speed round first.
 
+## 4. Other improvements
+
+- **"Continue where you left off" card on Home** for the last video, course or exam.
+- **Better progress screen**: show weak topics by subject and unit from exam
+  results, with a button to practice them. This links straight to the games.
+- **Streak reminders** with the push notifications the app already has
+  (for example "Keep your 5 day streak").
+- **Bump the version name**: `pubspec.yaml` still says `1.0.0+1`, and only the
+  build number goes up (109 as of 2026-12-07). Bump the version name for each
+  production release so releases are easy to tell apart.
+- **Make production releases harder to miss**: merges to `main` only go to the
+  internal track. Production needs a manual workflow run. Add a short release
+  checklist, or have a version tag start the production deploy.
