@@ -15,3 +15,9 @@ Why Saved:
 - Saved only lists downloaded courses, quizzes and exams.
 - Exam tiles already show download marks, so most of it is covered.
 
+Where the Saved content goes:
+- A "Downloaded" filter on the Exam tab and on the course list.
+- A "My downloads" section in Profile, where students can see storage and remove items.
+
+Not decided yet: confirm Saved is the page to remove.
+
