@@ -54,3 +54,10 @@ Flow: pick a subject (and a grade or unit if you want), then pick a game.
    - 3 lives, the questions keep coming and one wrong answer costs a life.
    - The score is how far you got.
 
+4. **Mistake review**
+   - A game made from questions the student got wrong in past exams.
+   - The most useful one for learning.
+
+Question types: true/false, multiple choice and multiple select fit the fast games.
+Short answer only goes in Flashcards.
+
