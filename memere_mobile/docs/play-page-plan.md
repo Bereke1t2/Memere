@@ -46,3 +46,7 @@ Flow: pick a subject (and a grade or unit if you want), then pick a game.
    - Missed cards come back sooner (simple spaced repetition).
    - The only game that uses short-answer questions.
 
+2. **Speed round**
+   - 60 seconds, as many true/false or multiple-choice questions as you can.
+   - Every 3 right answers in a row adds a little bonus time.
+
