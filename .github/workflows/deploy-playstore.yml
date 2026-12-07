@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'memere_mobile/**'
+      - '!memere_mobile/docs/**'
       - '.github/workflows/deploy-playstore.yml'
   workflow_dispatch:
     inputs:
