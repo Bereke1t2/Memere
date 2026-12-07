@@ -61,3 +61,10 @@ Flow: pick a subject (and a grade or unit if you want), then pick a game.
 Question types: true/false, multiple choice and multiple select fit the fast games.
 Short answer only goes in Flashcards.
 
+### Shared across all games
+
+- Daily streak (play once a day to keep it).
+- XP, shown in Profile.
+- Best score per game per subject, with a "beat your record" prompt.
+- Short animations for right, wrong and new-record moments (`lottie` is already in the app).
+
