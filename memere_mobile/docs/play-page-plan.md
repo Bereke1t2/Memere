@@ -50,3 +50,7 @@ Flow: pick a subject (and a grade or unit if you want), then pick a game.
    - 60 seconds, as many true/false or multiple-choice questions as you can.
    - Every 3 right answers in a row adds a little bonus time.
 
+3. **Survival**
+   - 3 lives, the questions keep coming and one wrong answer costs a life.
+   - The score is how far you got.
+
