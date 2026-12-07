@@ -38,3 +38,11 @@ students are already practicing.
 
 Flow: pick a subject (and a grade or unit if you want), then pick a game.
 
+### Games
+
+1. **Flashcards**
+   - Front: the question. Back: the answer and explanation.
+   - Swipe right for "I knew it" and left for "Again".
+   - Missed cards come back sooner (simple spaced repetition).
+   - The only game that uses short-answer questions.
+
