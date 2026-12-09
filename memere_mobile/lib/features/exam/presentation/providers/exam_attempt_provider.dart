@@ -17,6 +17,7 @@ import '../../domain/entities/exam_attempt_entity.dart';
 import '../../domain/usecases/save_exam_progress_usecase.dart';
 import '../../domain/usecases/submit_exam_usecase.dart';
 import 'exam_providers.dart';
+import 'exam_settings.dart';
 
 /// Holds a freshly started attempt so the attempt screen can adopt it without
 /// starting a second attempt. Set by the catalog card right before navigating.
@@ -53,9 +54,14 @@ class ExamAttemptState {
     this.saveError,
     this.isSubmitting = false,
     this.hasUnsavedChanges = false,
+    this.settings = ExamSettings.fullDefaults,
   });
 
   final ExamAttemptEntity attempt;
+
+  /// How the student chose to run this attempt (what to show on each
+  /// question). Shuffling is already applied to [attempt]'s questions.
+  final ExamSettings settings;
   final int currentIndex;
   final ExamAnswerPayload answers;
   final bool isSaving;
@@ -88,6 +94,7 @@ class ExamAttemptState {
       saveError: clearSaveError ? null : saveError ?? this.saveError,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       hasUnsavedChanges: hasUnsavedChanges ?? this.hasUnsavedChanges,
+      settings: settings,
     );
   }
 }
@@ -112,7 +119,7 @@ class ExamAttemptNotifier
       // This is also the offline/guest happy path — the start site stashes the
       // locally-synthesized attempt here before navigating.
       ref.read(pendingExamAttemptProvider.notifier).state = null;
-      return ExamAttemptState(attempt: pending);
+      return _withSettings(pending);
     }
 
     // Local attempt whose handoff was lost (rebuild / deep link): re-synthesize
@@ -128,15 +135,45 @@ class ExamAttemptNotifier
           'This exam is not downloaded. Download it first to take it offline.',
         );
       }
-      return ExamAttemptState(
-        attempt: buildLocalExamAttempt(exam, attemptId: arg.attemptId),
+      return _withSettings(
+        buildLocalExamAttempt(exam, attemptId: arg.attemptId),
       );
     }
 
     // Fallback (deep link / retry): start a fresh attempt from the exam id.
     final result = await ref.read(startExamUseCaseProvider)(arg.examId);
     final attempt = result.fold((failure) => throw failure, (value) => value);
-    return ExamAttemptState(attempt: attempt);
+    return _withSettings(attempt);
+  }
+
+  /// Applies the settings this attempt started with: a stable mixed order
+  /// when the student asked for it. Attempts with no saved settings (started
+  /// elsewhere) run with the defaults for their exam kind.
+  Future<ExamAttemptState> _withSettings(ExamAttemptEntity attempt) async {
+    ExamSettings? saved;
+    try {
+      saved =
+          await ref.read(examSettingsStoreProvider).forAttempt(attempt.attemptId);
+    } catch (_) {
+      saved = null;
+    }
+    final settings = saved ?? ExamSettings.fullDefaults;
+    if (!settings.shuffle) {
+      return ExamAttemptState(attempt: attempt, settings: settings);
+    }
+    return ExamAttemptState(
+      attempt: ExamAttemptEntity(
+        attemptId: attempt.attemptId,
+        examId: attempt.examId,
+        status: attempt.status,
+        startedAt: attempt.startedAt,
+        expiresAt: attempt.expiresAt,
+        remainingSeconds: attempt.remainingSeconds,
+        totalMarks: attempt.totalMarks,
+        questions: shuffleForAttempt(attempt.questions, attempt.attemptId),
+      ),
+      settings: settings,
+    );
   }
 
   void selectSingleAnswer(String questionId, String answerId) {

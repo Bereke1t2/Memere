@@ -73,6 +73,7 @@ class OfflineQuestion {
     required this.answers,
     this.subject,
     this.topic,
+    this.chapter,
     this.explanation,
     this.imageUrl,
   });
@@ -85,6 +86,9 @@ class OfflineQuestion {
   final List<OfflineAnswer> answers;
   final String? subject;
   final String? topic;
+
+  /// The unit tag, like "Grade 12 Unit 3: Ecology". Older downloads lack it.
+  final String? chapter;
   final String? explanation;
 
   /// A figure the question refers to. It is fetched over the network (and then
@@ -103,6 +107,7 @@ class OfflineQuestion {
         orderIndex: hint(json['order_index']),
         subject: hstrOrNull(json['subject']),
         topic: hstrOrNull(json['topic']),
+        chapter: hstrOrNull(json['chapter']),
         explanation: hstrOrNull(json['explanation']),
         imageUrl: hstrOrNull(json['image_url']),
         answers: hlist(json['answers'], OfflineAnswer.fromJson),
@@ -116,6 +121,7 @@ class OfflineQuestion {
         'order_index': orderIndex,
         'subject': subject,
         'topic': topic,
+        'chapter': chapter,
         'explanation': explanation,
         'image_url': imageUrl,
         'answers': answers.map((a) => a.toJson()).toList(),

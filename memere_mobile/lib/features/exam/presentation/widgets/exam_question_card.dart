@@ -14,6 +14,8 @@ class ExamQuestionCard extends StatelessWidget {
     required this.onSingleAnswerSelected,
     required this.onMultiAnswerToggled,
     required this.onShortAnswerChanged,
+    this.showTopic = true,
+    this.showUnit = false,
   });
 
   final ExamQuestionEntity question;
@@ -22,6 +24,18 @@ class ExamQuestionCard extends StatelessWidget {
       onSingleAnswerSelected;
   final void Function(String questionId, String answerId) onMultiAnswerToggled;
   final void Function(String questionId, String value) onShortAnswerChanged;
+
+  /// Show the topic tag (the student can hide it to make it feel like the
+  /// real exam). When hidden, the question type shows instead.
+  final bool showTopic;
+
+  /// Show the unit line, like "Grade 12 Unit 3: Ecology", when it is known.
+  final bool showUnit;
+
+  String? get _unit {
+    final c = question.chapter?.trim();
+    return showUnit && c != null && c.isNotEmpty ? c : null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +97,9 @@ class ExamQuestionCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   // Topic / Type Pill
-                  if (question.topic != null && question.topic!.isNotEmpty)
+                  if (showTopic &&
+                      question.topic != null &&
+                      question.topic!.isNotEmpty)
                     Expanded(
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -127,6 +143,30 @@ class ExamQuestionCard extends StatelessWidget {
                     ),
                 ],
               ),
+              if (_unit != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.menu_book_rounded,
+                      size: 14,
+                      color: Color(0xFF7D847E),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _unit!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.labelSmall.copyWith(
+                          color: const Color(0xFF7D847E),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 16),
               // Question Prompt Text
               MathText(

@@ -340,6 +340,9 @@ func (r *ExamRepo) GetQuestionsForClient(ctx context.Context, examID uuid.UUID) 
 	if err := r.fillClientImages(ctx, out); err != nil {
 		return nil, err
 	}
+	if err := r.fillClientChapters(ctx, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -412,7 +415,7 @@ func setExamYear(ctx context.Context, db dbTX, id uuid.UUID, year *int) error {
 	return nil
 }
 
-// fillExamYears loads the year of every exam in one query.
+// fillExamYears loads the year and question count of every exam in one query.
 func fillExamYears(ctx context.Context, db dbTX, exams []*entity.Exam) error {
 	if len(exams) == 0 {
 		return nil
@@ -422,7 +425,9 @@ func fillExamYears(ctx context.Context, db dbTX, exams []*entity.Exam) error {
 		ids[i] = toPgUUID(e.ID)
 	}
 	rows, err := db.Query(ctx,
-		`SELECT id, exam_year FROM courses.exams WHERE id = ANY($1) AND exam_year IS NOT NULL`,
+		`SELECT e.id, e.exam_year,
+		        (SELECT count(*) FROM courses.exam_questions q WHERE q.exam_id = e.id)
+		 FROM courses.exams e WHERE e.id = ANY($1)`,
 		ids,
 	)
 	if err != nil {
@@ -430,13 +435,19 @@ func fillExamYears(ctx context.Context, db dbTX, exams []*entity.Exam) error {
 	}
 	defer rows.Close()
 	years := make(map[uuid.UUID]int, len(exams))
+	counts := make(map[uuid.UUID]int, len(exams))
 	for rows.Next() {
 		var id pgtype.UUID
-		var year int32
-		if err := rows.Scan(&id, &year); err != nil {
+		var year *int32
+		var count int64
+		if err := rows.Scan(&id, &year, &count); err != nil {
 			return apperror.Internal(err)
 		}
-		years[fromPgUUID(id)] = int(year)
+		key := fromPgUUID(id)
+		if year != nil {
+			years[key] = int(*year)
+		}
+		counts[key] = int(count)
 	}
 	if err := rows.Err(); err != nil {
 		return apperror.Internal(err)
@@ -446,6 +457,44 @@ func fillExamYears(ctx context.Context, db dbTX, exams []*entity.Exam) error {
 			e.Year = &y
 		} else {
 			e.Year = nil
+		}
+		e.QuestionCount = counts[e.ID]
+	}
+	return nil
+}
+
+// fillClientChapters sets the unit tag ("Grade 12 Unit 3: Ecology") on every
+// client question that has one, so the exam screen can show it.
+func (r *ExamRepo) fillClientChapters(ctx context.Context, qs []repository.ClientExamQuestion) error {
+	if len(qs) == 0 {
+		return nil
+	}
+	ids := make([]pgtype.UUID, len(qs))
+	for i, q := range qs {
+		ids[i] = toPgUUID(q.QuestionID)
+	}
+	rows, err := connFor(ctx, r.pool).Query(ctx,
+		`SELECT id, chapter FROM courses.questions
+		 WHERE id = ANY($1) AND chapter IS NOT NULL AND chapter <> ''`, ids)
+	if err != nil {
+		return apperror.Internal(err)
+	}
+	defer rows.Close()
+	chapters := make(map[uuid.UUID]string, len(qs))
+	for rows.Next() {
+		var id pgtype.UUID
+		var chapter string
+		if err := rows.Scan(&id, &chapter); err != nil {
+			return apperror.Internal(err)
+		}
+		chapters[fromPgUUID(id)] = chapter
+	}
+	if err := rows.Err(); err != nil {
+		return apperror.Internal(err)
+	}
+	for i := range qs {
+		if c, ok := chapters[qs[i].QuestionID]; ok {
+			qs[i].Chapter = &c
 		}
 	}
 	return nil

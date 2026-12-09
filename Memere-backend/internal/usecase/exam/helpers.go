@@ -46,6 +46,7 @@ func (s *Service) buildView(exam *entity.Exam, attempt *entity.ExamAttempt, expi
 			Marks:      q.Marks,
 			Subject:    q.Subject,
 			Topic:      q.Topic,
+			Chapter:    q.Chapter,
 			ImageURL:   q.ImageURL,
 			Answers:    answers,
 		}
@@ -109,6 +110,7 @@ func (s *Service) loadGradables(ctx context.Context, examID uuid.UUID) ([]gradin
 			Type:        qa.Question.Type,
 			Subject:     qa.Question.Subject,
 			Topic:       qa.Question.Topic,
+			Chapter:     qa.Question.Chapter,
 			Explanation: qa.Question.Explanation,
 			ImageURL:    qa.Question.ImageURL,
 			Answers:     answers,

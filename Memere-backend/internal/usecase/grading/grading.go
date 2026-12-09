@@ -38,6 +38,8 @@ type GradableQuestion struct {
 	Topic       *string
 	Explanation *string
 	ImageURL    *string
+	// Chapter is the question's unit tag, like "Grade 12 Unit 3: Ecology".
+	Chapter *string
 }
 
 // Submitted is the student's response set: selected option IDs per question

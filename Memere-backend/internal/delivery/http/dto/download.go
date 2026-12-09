@@ -46,6 +46,7 @@ type DownloadQuestionResponse struct {
 	OrderIndex  int                      `json:"order_index"`
 	Subject     *string                  `json:"subject"`
 	Topic       *string                  `json:"topic"`
+	Chapter     *string                  `json:"chapter,omitempty"`
 	Explanation *string                  `json:"explanation"`
 	ImageURL    *string                  `json:"image_url,omitempty"`
 	Answers     []DownloadAnswerResponse `json:"answers"`
@@ -138,6 +139,7 @@ func NewExamDownloadResponse(d *exam.ExamDownload) ExamDownloadResponse {
 			OrderIndex:  q.OrderIndex,
 			Subject:     q.Subject,
 			Topic:       q.Topic,
+			Chapter:     q.Chapter,
 			Explanation: q.Explanation,
 			ImageURL:    q.ImageURL,
 			Answers:     answers,

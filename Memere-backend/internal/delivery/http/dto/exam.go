@@ -75,9 +75,11 @@ type ExamResponse struct {
 	// Chapter is set only on an automatic chapter exam.
 	Chapter *string `json:"chapter,omitempty"`
 	// Year is the Ethiopian-calendar exam year, null when not known.
-	Year      *int      `json:"year"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Year *int `json:"year"`
+	// QuestionCount is how many questions the exam holds.
+	QuestionCount int       `json:"question_count"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // NewExamResponse maps an exam entity to its response.
@@ -95,6 +97,7 @@ func NewExamResponse(e *entity.Exam) ExamResponse {
 		IsPublished:     e.IsPublished,
 		Chapter:         e.Chapter,
 		Year:            e.Year,
+		QuestionCount:   e.QuestionCount,
 		CreatedAt:       e.CreatedAt,
 		UpdatedAt:       e.UpdatedAt,
 	}
@@ -138,6 +141,7 @@ type ExamQuestionClientResponse struct {
 	Marks      int                    `json:"marks"`
 	Subject    *string                `json:"subject"`
 	Topic      *string                `json:"topic"`
+	Chapter    *string                `json:"chapter,omitempty"`
 	ImageURL   *string                `json:"image_url,omitempty"`
 	Answers    []AnswerClientResponse `json:"answers"`
 }
@@ -169,6 +173,7 @@ func NewStartExamResponse(v *exam.ExamAttemptClientView) StartExamResponse {
 			Marks:      q.Marks,
 			Subject:    q.Subject,
 			Topic:      q.Topic,
+			Chapter:    q.Chapter,
 			ImageURL:   q.ImageURL,
 			Answers:    answers,
 		})

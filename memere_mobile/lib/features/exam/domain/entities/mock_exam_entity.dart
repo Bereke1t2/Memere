@@ -12,6 +12,7 @@ class MockExamEntity {
     required this.isPublished,
     this.chapter,
     this.year,
+    this.questionCount = 0,
     this.createdAt,
     this.updatedAt,
   });
@@ -34,6 +35,9 @@ class MockExamEntity {
   /// The exam year in the Ethiopian calendar (2018 for "2018 E.C."), set on
   /// past entrance exams. Null when not known.
   final int? year;
+
+  /// How many questions the exam holds. 0 when not known (offline copies).
+  final int questionCount;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 

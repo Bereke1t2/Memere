@@ -26,6 +26,7 @@ type QuestionClientView struct {
 	Marks      int
 	Subject    *string
 	Topic      *string
+	Chapter    *string
 	ImageURL   *string
 	Answers    []AnswerClientView
 }
