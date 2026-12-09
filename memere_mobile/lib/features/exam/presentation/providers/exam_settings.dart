@@ -1,24 +1,31 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../domain/entities/exam_question_entity.dart';
+import '../../domain/entities/exam_check_entity.dart';
 
 /// How a student wants an exam to run. Chapter exams and full (year) exams
 /// keep separate defaults, and every started attempt keeps its own copy so a
 /// resumed exam looks the same as when it began.
 class ExamSettings {
   const ExamSettings({
-    required this.timerScale,
+    this.mode = ExamMode.exam,
+    this.timerScale = 1,
+    this.timerOff = false,
     required this.showTopic,
     required this.showUnit,
-    required this.shuffle,
+    this.includeOld = true,
   });
+
+  /// Exam (graded at the end) or practice (each answer checked right away).
+  final ExamMode mode;
 
   /// The timer as a share of the recommended time (1.0 = as recommended).
   final double timerScale;
+
+  /// No timer at all. Only practice can turn the timer off.
+  final bool timerOff;
 
   /// Show each question's topic tag.
   final bool showTopic;
@@ -26,45 +33,69 @@ class ExamSettings {
   /// Show each question's unit, like "Grade 12 Unit 3: Ecology".
   final bool showUnit;
 
-  /// Ask the questions in a mixed order.
-  final bool shuffle;
+  /// Include questions that are only in the old curriculum.
+  final bool includeOld;
 
-  /// Chapter exams are for study, so topics show. Full exams feel like the
-  /// real thing: no hints about topic or unit.
-  static const chapterDefaults = ExamSettings(
-    timerScale: 1,
-    showTopic: true,
-    showUnit: false,
-    shuffle: false,
-  );
-  static const fullDefaults = ExamSettings(
-    timerScale: 1,
-    showTopic: false,
-    showUnit: false,
-    shuffle: false,
-  );
+  bool get isPractice => mode == ExamMode.practice;
 
-  static ExamSettings defaultsFor({required bool chapter}) =>
-      chapter ? chapterDefaults : fullDefaults;
+  /// Whether the timer runs: always in exam mode, and in practice unless the
+  /// student turned it off.
+  bool get timed => !isPractice || !timerOff;
+
+  /// What each question shows by default. Chapter exams are for study, so
+  /// the topic shows. A full exam in exam mode feels like the real thing (no
+  /// topic or unit); in practice both show.
+  static ExamSettings defaultsFor({
+    required bool chapter,
+    ExamMode mode = ExamMode.exam,
+  }) {
+    final practice = mode == ExamMode.practice;
+    return ExamSettings(
+      mode: mode,
+      showTopic: chapter || practice,
+      showUnit: !chapter && practice,
+    );
+  }
+
+  static final chapterDefaults = defaultsFor(chapter: true);
+  static final fullDefaults = defaultsFor(chapter: false);
+
+  /// Switches mode and resets what each question shows to that mode's
+  /// defaults. Timer and old-curriculum choices stay.
+  ExamSettings withMode(ExamMode next, {required bool chapter}) {
+    final d = defaultsFor(chapter: chapter, mode: next);
+    return copyWith(
+      mode: next,
+      showTopic: d.showTopic,
+      showUnit: d.showUnit,
+      timerOff: next == ExamMode.practice ? timerOff : false,
+    );
+  }
 
   ExamSettings copyWith({
+    ExamMode? mode,
     double? timerScale,
+    bool? timerOff,
     bool? showTopic,
     bool? showUnit,
-    bool? shuffle,
+    bool? includeOld,
   }) =>
       ExamSettings(
+        mode: mode ?? this.mode,
         timerScale: timerScale ?? this.timerScale,
+        timerOff: timerOff ?? this.timerOff,
         showTopic: showTopic ?? this.showTopic,
         showUnit: showUnit ?? this.showUnit,
-        shuffle: shuffle ?? this.shuffle,
+        includeOld: includeOld ?? this.includeOld,
       );
 
   Map<String, dynamic> toJson() => {
+        'mode': mode.wire,
         'timer_scale': timerScale,
+        'timer_off': timerOff,
         'show_topic': showTopic,
         'show_unit': showUnit,
-        'shuffle': shuffle,
+        'include_old': includeOld,
       };
 
   /// Reads saved settings, falling back to [fallback] for anything missing or
@@ -77,25 +108,33 @@ class ExamSettings {
       return v is bool ? v : or;
     }
 
+    final mode = json.containsKey('mode')
+        ? ExamMode.parse(json['mode'])
+        : fallback.mode;
     return ExamSettings(
+      mode: mode,
       timerScale:
           scale is num && scale > 0 ? scale.toDouble() : fallback.timerScale,
+      timerOff: mode == ExamMode.practice && flag('timer_off', false),
       showTopic: flag('show_topic', fallback.showTopic),
       showUnit: flag('show_unit', fallback.showUnit),
-      shuffle: flag('shuffle', fallback.shuffle),
+      includeOld: flag('include_old', fallback.includeOld),
     );
   }
 
   @override
   bool operator ==(Object other) =>
       other is ExamSettings &&
+      other.mode == mode &&
       other.timerScale == timerScale &&
+      other.timerOff == timerOff &&
       other.showTopic == showTopic &&
       other.showUnit == showUnit &&
-      other.shuffle == shuffle;
+      other.includeOld == includeOld;
 
   @override
-  int get hashCode => Object.hash(timerScale, showTopic, showUnit, shuffle);
+  int get hashCode =>
+      Object.hash(mode, timerScale, timerOff, showTopic, showUnit, includeOld);
 }
 
 /// Saves exam settings on the device.
@@ -166,17 +205,3 @@ class ExamSettingsStore {
 
 final examSettingsStoreProvider =
     Provider<ExamSettingsStore>((ref) => ExamSettingsStore());
-
-/// Puts [questions] in a mixed order that is the same every time for the
-/// same [attemptId], so a resumed exam keeps its order.
-List<ExamQuestionEntity> shuffleForAttempt(
-  List<ExamQuestionEntity> questions,
-  String attemptId,
-) {
-  // FNV-1a: a stable seed, unlike String.hashCode which may change.
-  var seed = 0x811c9dc5;
-  for (final unit in attemptId.codeUnits) {
-    seed = ((seed ^ unit) * 0x01000193) & 0x7fffffff;
-  }
-  return [...questions]..shuffle(Random(seed));
-}

@@ -16,6 +16,7 @@ class MockExamModel extends MockExamEntity {
     super.chapter,
     super.year,
     super.questionCount,
+    super.oldQuestionCount,
     super.createdAt,
     super.updatedAt,
   });
@@ -35,6 +36,7 @@ class MockExamModel extends MockExamEntity {
       chapter: examNullableString(json['chapter']),
       year: examNullableInt(json['year']),
       questionCount: examIntValue(json['question_count']),
+      oldQuestionCount: examIntValue(json['old_question_count']),
       createdAt: examDateValue(json['created_at']),
       updatedAt: examDateValue(json['updated_at']),
     );
@@ -54,6 +56,7 @@ class MockExamModel extends MockExamEntity {
         'chapter': chapter,
         'year': year,
         'question_count': questionCount,
+        'old_question_count': oldQuestionCount,
         'created_at': createdAt?.toIso8601String(),
         'updated_at': updatedAt?.toIso8601String(),
       };

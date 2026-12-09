@@ -43,6 +43,13 @@ type ExamAttemptClientView struct {
 	RemainingSeconds *int
 	TotalMarks       int
 	Questions        []QuestionClientView
+	// Mode, IncludeOld and Timed are the options the attempt started with.
+	Mode       entity.AttemptMode
+	IncludeOld bool
+	Timed      bool
+	// Checked are the practice answers already checked, with their keys, so a
+	// resumed practice attempt shows its feedback again.
+	Checked []CheckResult
 }
 
 // FeedbackAnswerView is an answer option with its key and text revealed post-grading.
@@ -92,4 +99,6 @@ type ExamResult struct {
 	SubmittedAt      *time.Time
 	Feedback         []QuestionFeedback
 	SubjectBreakdown map[string]SubjectScore
+	Mode             entity.AttemptMode
+	IncludeOld       bool
 }

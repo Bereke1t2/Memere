@@ -426,7 +426,10 @@ func fillExamYears(ctx context.Context, db dbTX, exams []*entity.Exam) error {
 	}
 	rows, err := db.Query(ctx,
 		`SELECT e.id, e.exam_year,
-		        (SELECT count(*) FROM courses.exam_questions q WHERE q.exam_id = e.id)
+		        (SELECT count(*) FROM courses.exam_questions q WHERE q.exam_id = e.id),
+		        (SELECT count(*) FROM courses.exam_questions eq
+		           JOIN courses.questions qq ON qq.id = eq.question_id
+		          WHERE eq.exam_id = e.id AND (qq.chapter IS NULL OR btrim(qq.chapter) = ''))
 		 FROM courses.exams e WHERE e.id = ANY($1)`,
 		ids,
 	)
@@ -436,11 +439,12 @@ func fillExamYears(ctx context.Context, db dbTX, exams []*entity.Exam) error {
 	defer rows.Close()
 	years := make(map[uuid.UUID]int, len(exams))
 	counts := make(map[uuid.UUID]int, len(exams))
+	olds := make(map[uuid.UUID]int, len(exams))
 	for rows.Next() {
 		var id pgtype.UUID
 		var year *int32
-		var count int64
-		if err := rows.Scan(&id, &year, &count); err != nil {
+		var count, old int64
+		if err := rows.Scan(&id, &year, &count, &old); err != nil {
 			return apperror.Internal(err)
 		}
 		key := fromPgUUID(id)
@@ -448,6 +452,7 @@ func fillExamYears(ctx context.Context, db dbTX, exams []*entity.Exam) error {
 			years[key] = int(*year)
 		}
 		counts[key] = int(count)
+		olds[key] = int(old)
 	}
 	if err := rows.Err(); err != nil {
 		return apperror.Internal(err)
@@ -459,6 +464,7 @@ func fillExamYears(ctx context.Context, db dbTX, exams []*entity.Exam) error {
 			e.Year = nil
 		}
 		e.QuestionCount = counts[e.ID]
+		e.OldQuestionCount = olds[e.ID]
 	}
 	return nil
 }

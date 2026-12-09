@@ -1,44 +1,81 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:memere_mobile/features/exam/domain/entities/exam_question_entity.dart';
+import 'package:memere_mobile/features/exam/domain/entities/exam_check_entity.dart';
 import 'package:memere_mobile/features/exam/presentation/providers/exam_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-ExamQuestionEntity _q(String id) => ExamQuestionEntity(
-      questionId: id,
-      text: 'Question $id',
-      type: ExamQuestionType.multipleChoice,
-      marks: 1,
-      answers: const [],
-    );
-
 void main() {
   group('ExamSettings', () {
-    test('chapter exams show topics, full exams hide them', () {
+    test('full exams in exam mode hide topic and unit', () {
+      final s = ExamSettings.defaultsFor(chapter: false);
+      expect(s.mode, ExamMode.exam);
+      expect(s.showTopic, isFalse);
+      expect(s.showUnit, isFalse);
+      expect(s.includeOld, isTrue);
+      expect(s.timed, isTrue);
+    });
+
+    test('practice shows topic and unit; chapter exams show the topic', () {
+      final practice =
+          ExamSettings.defaultsFor(chapter: false, mode: ExamMode.practice);
+      expect(practice.showTopic, isTrue);
+      expect(practice.showUnit, isTrue);
       expect(ExamSettings.defaultsFor(chapter: true).showTopic, isTrue);
-      expect(ExamSettings.defaultsFor(chapter: false).showTopic, isFalse);
-      expect(ExamSettings.defaultsFor(chapter: false).showUnit, isFalse);
+    });
+
+    test('switching mode resets what questions show, keeps the rest', () {
+      final s = ExamSettings.fullDefaults
+          .copyWith(timerScale: 1.5, includeOld: false)
+          .withMode(ExamMode.practice, chapter: false);
+      expect(s.isPractice, isTrue);
+      expect(s.showTopic, isTrue);
+      expect(s.timerScale, 1.5);
+      expect(s.includeOld, isFalse);
+    });
+
+    test('only practice can turn the timer off', () {
+      final practice = ExamSettings.fullDefaults
+          .withMode(ExamMode.practice, chapter: false)
+          .copyWith(timerOff: true);
+      expect(practice.timed, isFalse);
+
+      final back = practice.withMode(ExamMode.exam, chapter: false);
+      expect(back.timerOff, isFalse);
+      expect(back.timed, isTrue);
     });
 
     test('round-trips through json', () {
       const s = ExamSettings(
+        mode: ExamMode.practice,
         timerScale: 1.5,
+        timerOff: true,
         showTopic: true,
         showUnit: true,
-        shuffle: true,
+        includeOld: false,
       );
       expect(ExamSettings.fromJson(s.toJson(), ExamSettings.fullDefaults), s);
     });
 
     test('falls back for missing or broken values', () {
       final s = ExamSettings.fromJson(
-        {'timer_scale': -2, 'show_topic': 'yes', 'shuffle': true},
+        {'timer_scale': -2, 'show_topic': 'yes', 'timer_off': true},
         ExamSettings.chapterDefaults,
       );
       expect(s.timerScale, 1);
       expect(s.showTopic, isTrue);
-      expect(s.shuffle, isTrue);
-      expect(ExamSettings.fromJson('junk', ExamSettings.fullDefaults),
-          ExamSettings.fullDefaults);
+      // A saved exam-mode setting can't turn the timer off.
+      expect(s.timed, isTrue);
+      expect(
+        ExamSettings.fromJson('junk', ExamSettings.fullDefaults),
+        ExamSettings.fullDefaults,
+      );
+    });
+
+    test('ignores the old shuffle setting', () {
+      final s = ExamSettings.fromJson(
+        {'shuffle': true, 'show_topic': true},
+        ExamSettings.fullDefaults,
+      );
+      expect(s.showTopic, isTrue);
     });
   });
 
@@ -49,12 +86,9 @@ void main() {
       final store = ExamSettingsStore();
       expect(await store.defaults(chapter: true), ExamSettings.chapterDefaults);
 
-      const mine = ExamSettings(
-        timerScale: 2,
-        showTopic: true,
-        showUnit: true,
-        shuffle: false,
-      );
+      final mine = ExamSettings.fullDefaults
+          .withMode(ExamMode.practice, chapter: false)
+          .copyWith(timerScale: 2, includeOld: false);
       await store.saveDefaults(mine, chapter: false);
       expect(await store.defaults(chapter: false), mine);
       expect(await store.defaults(chapter: true), ExamSettings.chapterDefaults);
@@ -64,37 +98,17 @@ void main() {
       final store = ExamSettingsStore();
       expect(await store.forAttempt('a0'), isNull);
 
-      final shuffled = ExamSettings.fullDefaults.copyWith(shuffle: true);
+      final practice =
+          ExamSettings.fullDefaults.withMode(ExamMode.practice, chapter: false);
       for (var i = 0; i <= ExamSettingsStore.keptAttempts; i++) {
-        await store.saveForAttempt('a$i', shuffled);
+        await store.saveForAttempt('a$i', practice);
       }
       expect(await store.forAttempt('a0'), isNull);
-      expect(await store.forAttempt('a1'), shuffled);
-      expect(await store.forAttempt('a${ExamSettingsStore.keptAttempts}'),
-          shuffled);
-    });
-  });
-
-  group('shuffleForAttempt', () {
-    final questions = [for (var i = 0; i < 20; i++) _q('q$i')];
-    List<String> ids(List<ExamQuestionEntity> qs) =>
-        qs.map((q) => q.questionId).toList();
-
-    test('gives the same order for the same attempt', () {
-      expect(ids(shuffleForAttempt(questions, 'attempt-1')),
-          ids(shuffleForAttempt(questions, 'attempt-1')));
-    });
-
-    test('keeps every question and leaves the input alone', () {
-      final mixed = shuffleForAttempt(questions, 'attempt-1');
-      expect(ids(mixed).toSet(), ids(questions).toSet());
-      expect(ids(mixed), isNot(ids(questions)));
-      expect(questions.first.questionId, 'q0');
-    });
-
-    test('differs between attempts', () {
-      expect(ids(shuffleForAttempt(questions, 'attempt-1')),
-          isNot(ids(shuffleForAttempt(questions, 'attempt-2'))));
+      expect(await store.forAttempt('a1'), practice);
+      expect(
+        await store.forAttempt('a${ExamSettingsStore.keptAttempts}'),
+        practice,
+      );
     });
   });
 }

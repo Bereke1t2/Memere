@@ -33,6 +33,10 @@ type ExamAttemptRepository interface {
 	// guard, spec §9.2).
 	ClaimForGrading(ctx context.Context, a *entity.ExamAttempt) (claimed bool, err error)
 	Grade(ctx context.Context, a *entity.ExamAttempt) error
+	// LockCheckedAnswer stores a practice answer the student checked, unless
+	// the question was already checked, and returns the stored answer. Only an
+	// in-progress attempt accepts one.
+	LockCheckedAnswer(ctx context.Context, attemptID uuid.UUID, questionID string, answer any) (any, error)
 	// ListGradedBySubject returns the student's graded attempts for a subject,
 	// oldest first, for the §9.3 score trend.
 	ListGradedBySubject(ctx context.Context, studentID uuid.UUID, subject string) ([]*entity.ExamAttempt, error)

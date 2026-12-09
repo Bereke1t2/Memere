@@ -363,6 +363,10 @@ class _AttemptBody extends ConsumerWidget {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 120),
       children: [
+        if (state.attempt.isPractice) ...[
+          _PracticeScore(state: state),
+          const SizedBox(height: 12),
+        ],
         // The student's chosen size applies to the question content only, so
         // scaling it can never break the chrome around it.
         MediaQuery.withClampedTextScaling(
@@ -376,8 +380,18 @@ class _AttemptBody extends ConsumerWidget {
             onShortAnswerChanged: notifier.setShortAnswer,
             showTopic: state.settings.showTopic,
             showUnit: state.settings.showUnit,
+            check: state.attempt.checked[currentQuestion.questionId],
           ),
         ),
+        if (state.checkError != null &&
+            state.attempt.isPractice &&
+            !state.isChecked(currentQuestion.questionId)) ...[
+          const SizedBox(height: 10),
+          Text(
+            state.checkError!,
+            style: const TextStyle(color: Color(0xFFE5484D), fontSize: 12.5),
+          ),
+        ],
         const SizedBox(height: 14),
 
         Row(
@@ -436,6 +450,12 @@ class _StickyBottomBar extends ConsumerWidget {
     final answeredIndexes = _answeredIndexes(state);
     final isFirst = state.currentIndex == 0;
     final isLast = state.currentIndex == state.questionCount - 1;
+    final currentId = state.attempt.questions[state.currentIndex].questionId;
+    // Practice: an answered question is checked before moving on.
+    final showCheck = state.attempt.isPractice &&
+        !state.isChecked(currentId) &&
+        answeredIndexes.contains(state.currentIndex);
+    final checking = state.checking.contains(currentId);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
@@ -530,8 +550,49 @@ class _StickyBottomBar extends ConsumerWidget {
             ),
             const SizedBox(width: 10),
 
-            // Next / Submit Button
-            if (isLast)
+            // Check (practice) / Next / Submit Button
+            if (showCheck)
+              SizedBox(
+                height: 46,
+                child: ElevatedButton(
+                  onPressed:
+                      checking ? null : () => notifier.check(currentId),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFD99A2B),
+                    disabledBackgroundColor: const Color(0xFF6B5320),
+                    foregroundColor: Colors.black,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: checking
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.black,
+                          ),
+                        )
+                      : const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Check',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                              ),
+                            ),
+                            SizedBox(width: 4),
+                            Icon(Icons.task_alt_rounded, size: 17),
+                          ],
+                        ),
+                ),
+              )
+            else if (isLast)
               Container(
                 height: 46,
                 decoration: BoxDecoration(
@@ -783,6 +844,56 @@ class _ExamFlagButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Practice mode: a running count of checked answers that were right.
+class _PracticeScore extends StatelessWidget {
+  const _PracticeScore({required this.state});
+
+  final ExamAttemptState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final checked = state.checkedCount;
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: const Color(0x33D99A2B),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0x88D99A2B)),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.school_outlined, size: 14, color: Color(0xFFD99A2B)),
+              SizedBox(width: 5),
+              Text(
+                'Practice',
+                style: TextStyle(
+                  color: Color(0xFFD99A2B),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Spacer(),
+        Text(
+          checked == 0
+              ? 'Pick an answer, then Check'
+              : '${state.correctCount} of $checked correct',
+          style: const TextStyle(
+            color: Color(0xFFA6ABA4),
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
     );
   }
 }

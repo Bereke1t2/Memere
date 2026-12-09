@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../domain/entities/exam_check_entity.dart';
 import '../../domain/entities/mock_exam_entity.dart';
 import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
@@ -20,14 +22,27 @@ String examTimeLabel(int minutes) {
   return '$minutes min';
 }
 
-/// The timer in minutes for [exam] under [settings]; 0 when untimed.
+/// The timer in minutes for [exam] under [settings]; 0 when there is none.
 int examTimerMinutes(MockExamEntity exam, ExamSettings settings) {
-  if (exam.durationMinutes <= 0) return 0;
+  if (exam.durationMinutes <= 0 || !settings.timed) return 0;
   return (exam.durationMinutes * settings.timerScale)
       .round()
       .clamp(1, maxExamTimerMinutes)
       .toInt();
 }
+
+/// How many questions the student will get under [settings].
+int examQuestionCount(MockExamEntity exam, ExamSettings settings) =>
+    settings.includeOld || !examHasOldChoice(exam)
+        ? exam.questionCount
+        : exam.questionCount - exam.oldQuestionCount;
+
+/// Whether [exam] offers the old-curriculum switch: a full exam with some
+/// questions only in the old curriculum and some in the new one.
+bool examHasOldChoice(MockExamEntity exam) =>
+    !exam.isChapterExam &&
+    exam.oldQuestionCount > 0 &&
+    exam.oldQuestionCount < exam.questionCount;
 
 /// What the student chose on the intro sheet.
 class ExamStartChoice {
@@ -58,18 +73,18 @@ class ExamIntroSheet extends ConsumerStatefulWidget {
 }
 
 class _ExamIntroSheetState extends ConsumerState<ExamIntroSheet> {
-  late ExamSettings _settings = widget.initialSettings;
+  late ExamSettings _settings = _valid(widget.initialSettings);
   late bool _customizing = widget.startCustomizing;
 
   MockExamEntity get exam => widget.exam;
 
-  void _setMinutes(int m) {
-    final minutes = m.clamp(1, maxExamTimerMinutes).toInt();
-    setState(
-      () => _settings =
-          _settings.copyWith(timerScale: minutes / exam.durationMinutes),
-    );
-  }
+  /// Saved settings may not fit this exam (an exam with no old questions
+  /// cannot leave them out).
+  ExamSettings _valid(ExamSettings s) =>
+      examHasOldChoice(widget.exam) ? s : s.copyWith(includeOld: true);
+
+  void _change(ExamSettings Function(ExamSettings) change) =>
+      setState(() => _settings = _valid(change(_settings)));
 
   void _start() => Navigator.of(context).pop(ExamStartChoice(_settings));
 
@@ -78,7 +93,12 @@ class _ExamIntroSheetState extends ConsumerState<ExamIntroSheet> {
     return SafeArea(
       child: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(22, 12, 22, 18),
+        padding: EdgeInsets.fromLTRB(
+          22,
+          12,
+          22,
+          18 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: AnimatedSize(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
@@ -99,11 +119,9 @@ class _ExamIntroSheetState extends ConsumerState<ExamIntroSheet> {
                 _CustomizeView(
                   exam: exam,
                   settings: _settings,
-                  onMinutes: _setMinutes,
-                  onChanged: (change) =>
-                      setState(() => _settings = change(_settings)),
-                  onReset: () => setState(
-                    () => _settings = ExamSettings.defaultsFor(
+                  onChanged: _change,
+                  onReset: () => _change(
+                    (_) => ExamSettings.defaultsFor(
                       chapter: exam.isChapterExam,
                     ),
                   ),
@@ -149,10 +167,11 @@ class _IntroView extends ConsumerWidget {
   String get _summary {
     final minutes = examTimerMinutes(exam, settings);
     return [
+      settings.isPractice ? 'Practice' : 'Exam mode',
       minutes > 0 ? 'Timer ${examTimeLabel(minutes)}' : 'No timer',
       settings.showTopic ? 'Topics shown' : 'Topics hidden',
       if (!exam.isChapterExam && settings.showUnit) 'Units shown',
-      if (settings.shuffle) 'Shuffled',
+      if (examHasOldChoice(exam) && !settings.includeOld) 'New curriculum only',
     ].join(' · ');
   }
 
@@ -161,12 +180,15 @@ class _IntroView extends ConsumerWidget {
     final downloaded = ref.watch(downloadedExamIdsProvider).contains(exam.id);
     final attempts =
         ref.watch(examAttemptsByExamProvider(exam.id)).valueOrNull ?? const [];
+    // Practice scores are not the student's best on the real thing.
     final best = attempts
+        .where((a) => !a.isPractice)
         .map((a) => a.percentage)
         .whereType<double>()
         .fold<double?>(null, (b, p) => b == null || p > b ? p : b);
     final description = exam.instructions?.trim() ?? '';
     final minutes = examTimerMinutes(exam, settings);
+    final count = examQuestionCount(exam, settings);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -207,11 +229,11 @@ class _IntroView extends ConsumerWidget {
         const SizedBox(height: 16),
         Row(
           children: [
-            if (exam.questionCount > 0) ...[
+            if (count > 0) ...[
               Expanded(
                 child: _Fact(
                   icon: Icons.quiz_outlined,
-                  value: '${exam.questionCount}',
+                  value: '$count',
                   label: 'Questions',
                 ),
               ),
@@ -251,8 +273,10 @@ class _IntroView extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
-                const Icon(
-                  Icons.tune_rounded,
+                Icon(
+                  settings.isPractice
+                      ? Icons.school_outlined
+                      : Icons.tune_rounded,
                   size: 16,
                   color: AppColors.textMuted,
                 ),
@@ -308,9 +332,9 @@ class _IntroView extends ConsumerWidget {
                     ),
                   ),
                   icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                  label: const Text(
-                    'Start',
-                    style: TextStyle(
+                  label: Text(
+                    settings.isPractice ? 'Practice' : 'Start',
+                    style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
                     ),
@@ -329,7 +353,6 @@ class _CustomizeView extends StatelessWidget {
   const _CustomizeView({
     required this.exam,
     required this.settings,
-    required this.onMinutes,
     required this.onChanged,
     required this.onReset,
     required this.onDone,
@@ -337,7 +360,6 @@ class _CustomizeView extends StatelessWidget {
 
   final MockExamEntity exam;
   final ExamSettings settings;
-  final ValueChanged<int> onMinutes;
 
   /// Applies a change to the current settings (not a copy from this build,
   /// so quick taps never undo each other).
@@ -347,7 +369,7 @@ class _CustomizeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final timed = exam.durationMinutes > 0;
+    final hasTimer = exam.durationMinutes > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -381,18 +403,80 @@ class _CustomizeView extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        if (timed)
-          TimerPicker(
-            minutes: examTimerMinutes(exam, settings),
-            recommended: exam.durationMinutes,
-            onChanged: onMinutes,
-          )
-        else
-          const Text(
-            'This exam has no timer.',
-            style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+        const SizedBox(height: 8),
+        const _SectionLabel('Mode'),
+        const SizedBox(height: 4),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _ModeCard(
+                  icon: Icons.assignment_outlined,
+                  title: 'Exam',
+                  body: 'Answers and score at the end. Counts for points.',
+                  selected: !settings.isPractice,
+                  onTap: () => onChanged(
+                    (s) =>
+                        s.withMode(ExamMode.exam, chapter: exam.isChapterExam),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _ModeCard(
+                  icon: Icons.school_outlined,
+                  title: 'Practice',
+                  body: 'See the answer and explanation right away.',
+                  selected: settings.isPractice,
+                  onTap: () => onChanged(
+                    (s) => s.withMode(
+                      ExamMode.practice,
+                      chapter: exam.isChapterExam,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
+        ),
+        if (settings.isPractice) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'Practice counts as done, but not for points or the leaderboard.',
+            style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+          ),
+        ],
+        const SizedBox(height: 16),
+        const _SectionLabel('Timer'),
+        if (!hasTimer)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'This exam has no timer.',
+              style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+            ),
+          )
+        else ...[
+          if (settings.isPractice)
+            _Toggle(
+              icon: Icons.timer_off_outlined,
+              title: 'No timer',
+              subtitle: 'Take as long as you need',
+              value: settings.timerOff,
+              onChanged: (v) => onChanged((s) => s.copyWith(timerOff: v)),
+            ),
+          if (settings.timed) ...[
+            const SizedBox(height: 6),
+            TimerField(
+              minutes: examTimerMinutes(exam, settings),
+              recommended: exam.durationMinutes,
+              onChanged: (m) => onChanged(
+                (s) => s.copyWith(timerScale: m / exam.durationMinutes),
+              ),
+            ),
+          ],
+        ],
         const SizedBox(height: 16),
         const _SectionLabel('While answering'),
         _Toggle(
@@ -410,13 +494,23 @@ class _CustomizeView extends StatelessWidget {
             value: settings.showUnit,
             onChanged: (v) => onChanged((s) => s.copyWith(showUnit: v)),
           ),
-        _Toggle(
-          icon: Icons.shuffle_rounded,
-          title: 'Shuffle questions',
-          subtitle: 'Ask the questions in a mixed order',
-          value: settings.shuffle,
-          onChanged: (v) => onChanged((s) => s.copyWith(shuffle: v)),
-        ),
+        if (examHasOldChoice(exam)) ...[
+          const SizedBox(height: 12),
+          const _SectionLabel('Questions'),
+          _Toggle(
+            icon: Icons.history_edu_outlined,
+            title: 'Include old curriculum',
+            subtitle: '${exam.oldQuestionCount} of ${exam.questionCount} '
+                'questions are only in the old curriculum',
+            value: settings.includeOld,
+            onChanged: (v) => onChanged((s) => s.copyWith(includeOld: v)),
+          ),
+          if (!settings.includeOld)
+            const Text(
+              "Without them, this sitting won't count for points or the leaderboard.",
+              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            ),
+        ],
         const SizedBox(height: 12),
         const _SectionLabel('Offline'),
         const SizedBox(height: 4),
@@ -440,6 +534,232 @@ class _CustomizeView extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One of the two mode choices.
+class _ModeCard extends StatelessWidget {
+  const _ModeCard({
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppColors.brandEmerald : AppColors.borderStrong;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected
+            ? AppColors.brandEmerald.withAlpha(26)
+            : AppColors.bgTertiary,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: color, width: selected ? 1.5 : 1),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      icon,
+                      size: 18,
+                      color: selected
+                          ? AppColors.brandEmerald
+                          : AppColors.textSecondary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (selected)
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        size: 16,
+                        color: AppColors.brandEmerald,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  body,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    height: 1.35,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The timer, typed in minutes.
+class TimerField extends StatefulWidget {
+  const TimerField({
+    super.key,
+    required this.minutes,
+    required this.recommended,
+    required this.onChanged,
+  });
+
+  final int minutes;
+  final int recommended;
+  final ValueChanged<int> onChanged;
+
+  @override
+  State<TimerField> createState() => _TimerFieldState();
+}
+
+class _TimerFieldState extends State<TimerField> {
+  late final _controller = TextEditingController(text: '${widget.minutes}');
+  final _focus = FocusNode();
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // Leaving the field with a bad value puts back the last good one.
+    _focus.addListener(() {
+      if (!_focus.hasFocus) {
+        _controller.text = '${widget.minutes}';
+        setState(() => _error = null);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(TimerField old) {
+    super.didUpdateWidget(old);
+    // Reset or a mode change moved the timer: show it, unless the student
+    // is typing.
+    if (!_focus.hasFocus && _controller.text != '${widget.minutes}') {
+      _controller.text = '${widget.minutes}';
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _typed(String raw) {
+    final value = int.tryParse(raw);
+    if (value == null || value < 1) {
+      setState(() => _error = 'Enter at least 1 minute');
+      return;
+    }
+    if (value > maxExamTimerMinutes) {
+      setState(() => _error = 'At most $maxExamTimerMinutes minutes');
+      return;
+    }
+    setState(() => _error = null);
+    widget.onChanged(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isRecommended = widget.minutes == widget.recommended;
+    final longLabel = widget.recommended >= 60
+        ? ' (${examTimeLabel(widget.recommended)})'
+        : '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _controller,
+          focusNode: _focus,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(3),
+          ],
+          onChanged: _typed,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
+          ),
+          decoration: InputDecoration(
+            labelText: 'Time in minutes',
+            suffixText: 'min',
+            errorText: _error,
+            prefixIcon: const Icon(Icons.timer_outlined, size: 20),
+            filled: true,
+            fillColor: AppColors.bgTertiary,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.borderStrong),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.borderStrong),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.brandEmerald),
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Recommended ${widget.recommended} min$longLabel',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ),
+            if (!isRecommended)
+              TextButton(
+                onPressed: () {
+                  _controller.text = '${widget.recommended}';
+                  setState(() => _error = null);
+                  widget.onChanged(widget.recommended);
+                },
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.brandEmerald,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text('Use recommended'),
+              ),
+          ],
         ),
       ],
     );
@@ -578,175 +898,6 @@ class _Toggle extends StatelessWidget {
       subtitle: Text(
         subtitle,
         style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-      ),
-    );
-  }
-}
-
-/// Lets the student set the timer: step it by a minute or by five, or pick a
-/// quick pace relative to the recommended time.
-class TimerPicker extends StatelessWidget {
-  const TimerPicker({
-    super.key,
-    required this.minutes,
-    required this.recommended,
-    required this.onChanged,
-  });
-
-  final int minutes;
-  final int recommended;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final presets = <(String, int)>[
-      ('Faster', (recommended * 0.75).round()),
-      ('Recommended', recommended),
-      ('Relaxed', (recommended * 1.5).round()),
-      ('Double', recommended * 2),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: AppColors.bgTertiary,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.borderStrong),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.timer_outlined,
-                  size: 18, color: AppColors.textSecondary),
-              const SizedBox(width: 6),
-              const Text(
-                'Your timer',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Recommended ${examTimeLabel(recommended)}',
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              _StepButton(
-                icon: Icons.remove_rounded,
-                tooltip: 'Less time',
-                onTap: minutes > 1 ? () => onChanged(minutes - 1) : null,
-                onLongPress: () => onChanged(minutes - 5),
-              ),
-              Expanded(
-                child: Text(
-                  examTimeLabel(minutes),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              _StepButton(
-                icon: Icons.add_rounded,
-                tooltip: 'More time',
-                onTap: minutes < maxExamTimerMinutes
-                    ? () => onChanged(minutes + 1)
-                    : null,
-                onLongPress: () => onChanged(minutes + 5),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final (label, value) in presets)
-                if (value >= 1 && value <= maxExamTimerMinutes)
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: minutes == value,
-                    onSelected: (_) => onChanged(value),
-                    labelStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: minutes == value
-                          ? Colors.white
-                          : AppColors.textSecondary,
-                    ),
-                    selectedColor: AppColors.brandEmerald,
-                    backgroundColor: AppColors.bgSecondary,
-                    side: const BorderSide(color: AppColors.borderStrong),
-                    showCheckmark: false,
-                    visualDensity: VisualDensity.compact,
-                  ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Hold - or + to change by 5 minutes.',
-            style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StepButton extends StatelessWidget {
-  const _StepButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    required this.onLongPress,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-  final VoidCallback onLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: AppColors.bgSecondary,
-        shape: const CircleBorder(
-          side: BorderSide(color: AppColors.borderStrong),
-        ),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Icon(
-              icon,
-              size: 20,
-              color:
-                  onTap == null ? AppColors.textMuted : AppColors.textPrimary,
-            ),
-          ),
-        ),
       ),
     );
   }

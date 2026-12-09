@@ -1,4 +1,5 @@
 import '../../domain/entities/exam_attempt_entity.dart';
+import '../../domain/entities/exam_check_entity.dart';
 import 'exam_model_helpers.dart';
 import 'exam_question_model.dart';
 
@@ -12,6 +13,10 @@ class ExamAttemptModel extends ExamAttemptEntity {
     super.remainingSeconds,
     required super.totalMarks,
     required super.questions,
+    super.mode,
+    super.includeOld,
+    super.timed,
+    super.checked,
   });
 
   factory ExamAttemptModel.fromJson(Map<String, dynamic> json) {
@@ -32,6 +37,16 @@ class ExamAttemptModel extends ExamAttemptEntity {
       remainingSeconds: examNullableInt(json['remaining_seconds']),
       totalMarks: examIntValue(json['total_marks']),
       questions: questions,
+      mode: ExamMode.parse(json['mode']),
+      includeOld: json['include_old'] != false,
+      timed: json['timed'] != false,
+      checked: {
+        for (final c
+            in (json['checked'] is List ? json['checked'] as List : const [])
+                .whereType<Map<String, dynamic>>()
+                .map(ExamCheckResult.fromJson))
+          c.questionId: c,
+      },
     );
   }
 
@@ -43,6 +58,10 @@ class ExamAttemptModel extends ExamAttemptEntity {
         'expires_at': expiresAt?.toIso8601String(),
         'remaining_seconds': remainingSeconds,
         'total_marks': totalMarks,
+        'mode': mode.wire,
+        'include_old': includeOld,
+        'timed': timed,
+        'checked': checked.values.map((c) => c.toJson()).toList(),
         'questions': questions
             .whereType<ExamQuestionModel>()
             .map((question) => question.toJson())

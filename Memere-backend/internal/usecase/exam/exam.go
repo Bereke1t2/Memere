@@ -119,8 +119,21 @@ const MaxCustomTimerMinutes = 600
 // for this sitting, in minutes. nil keeps the exam's own duration. A resumed
 // attempt keeps the timer it was started with.
 func (s *Service) StartExamWithTimer(ctx context.Context, actor *Actor, examID uuid.UUID, timerMinutes *int) (*ExamAttemptClientView, error) {
+	return s.StartExamWithOptions(ctx, actor, examID, StartOptions{TimerMinutes: timerMinutes})
+}
+
+// StartExamWithOptions is StartExam with the choices the student made: their
+// own timer, exam or practice mode, leaving out old-curriculum questions, and
+// (in practice) no timer at all. A resumed attempt keeps the options it was
+// started with.
+func (s *Service) StartExamWithOptions(ctx context.Context, actor *Actor, examID uuid.UUID, opts StartOptions) (*ExamAttemptClientView, error) {
+	timerMinutes := opts.TimerMinutes
 	if timerMinutes != nil && (*timerMinutes < 1 || *timerMinutes > MaxCustomTimerMinutes) {
 		return nil, apperror.BadRequest(fmt.Sprintf("duration_minutes must be between 1 and %d", MaxCustomTimerMinutes), nil)
+	}
+	mode, err := opts.mode()
+	if err != nil {
+		return nil, err
 	}
 	exam, err := s.exams.FindByID(ctx, examID)
 	if err != nil {
@@ -154,7 +167,27 @@ func (s *Service) StartExamWithTimer(ctx context.Context, actor *Actor, examID u
 		StartedAt:       now,
 		Status:          entity.AttemptInProgress,
 		DurationMinutes: timerMinutes,
+		Mode:            mode,
+		// Chapter exams hold only current-curriculum questions, so leaving
+		// out old ones changes nothing there.
+		ExcludeOld: opts.ExcludeOld && exam.Chapter == nil,
+		Untimed:    opts.Untimed,
 	}
+	if opts.Untimed {
+		// No timer is shown, but the server still closes the sitting.
+		longest := MaxCustomTimerMinutes
+		attempt.DurationMinutes = &longest
+	}
+
+	clientQs, err := s.exams.GetQuestionsForClient(ctx, examID)
+	if err != nil {
+		return nil, err
+	}
+	clientQs = clientQuestionsFor(attempt, clientQs)
+	if len(clientQs) == 0 && attempt.ExcludeOld {
+		return nil, apperror.BadRequest("this exam has no questions from the new curriculum", nil)
+	}
+
 	if err := s.attempts.Create(ctx, attempt); err != nil {
 		return nil, err
 	}
@@ -162,10 +195,6 @@ func (s *Service) StartExamWithTimer(ctx context.Context, actor *Actor, examID u
 
 	// Persist the presentation order (teacher-fixed order_index for exams) into
 	// Redis for fast resume; the order is reproducible from the DB regardless.
-	clientQs, err := s.exams.GetQuestionsForClient(ctx, examID)
-	if err != nil {
-		return nil, err
-	}
 	_ = s.state.SetSnapshot(ctx, attempt.ID, orderSnapshot(clientQs), s.stateTTL(exam, attempt))
 
 	// attempt.ExpiresAt is derived (exam_attempts has no expires_at column); set it
@@ -200,7 +229,8 @@ func (s *Service) SaveExamProgress(ctx context.Context, actor *Actor, attemptID 
 		}
 		return invalidState("attempt has expired")
 	}
-	return s.state.SaveAnswers(ctx, attemptID, answers, s.stateTTL(exam, attempt))
+	// Checked practice answers are locked: a save cannot change them.
+	return s.state.SaveAnswers(ctx, attemptID, mergeAnswers(answers, attempt.Checked), s.stateTTL(exam, attempt))
 }
 
 // SubmitExam grades an attempt server-side and returns the result. Past the
@@ -229,7 +259,7 @@ func (s *Service) SubmitExam(ctx context.Context, actor *Actor, attemptID uuid.U
 	}
 
 	saved, _ := s.state.GetAnswers(ctx, attemptID)
-	merged := mergeAnswers(saved, answers)
+	merged := mergeAnswers(mergeAnswers(saved, answers), attempt.Checked)
 
 	target := entity.AttemptSubmitted
 	if s.expired(exam, attempt) {
@@ -296,7 +326,7 @@ func (s *Service) ListAttemptsByStudent(ctx context.Context, studentID uuid.UUID
 // expired→graded using whatever answers were auto-saved.
 func (s *Service) finalizeExpired(ctx context.Context, exam *entity.Exam, attempt *entity.ExamAttempt) (*ExamResult, error) {
 	saved, _ := s.state.GetAnswers(ctx, attempt.ID)
-	res, _, err := s.finalize(ctx, exam, attempt, mergeAnswers(saved, nil), entity.AttemptExpired)
+	res, _, err := s.finalize(ctx, exam, attempt, mergeAnswers(saved, attempt.Checked), entity.AttemptExpired)
 	return res, err
 }
 
@@ -312,7 +342,7 @@ func (s *Service) finalize(ctx context.Context, exam *entity.Exam, attempt *enti
 		return nil, false, err
 	}
 
-	gradables, err := s.loadGradables(ctx, exam.ID)
+	gradables, err := s.gradablesFor(ctx, exam, attempt)
 	if err != nil {
 		return nil, false, err
 	}
@@ -350,7 +380,8 @@ func (s *Service) finalize(ctx context.Context, exam *entity.Exam, attempt *enti
 	}
 	attempt.Status = entity.AttemptGraded
 
-	if s.ranking != nil {
+	// Practice and trimmed sittings never count toward rankings.
+	if s.ranking != nil && attempt.Counts() {
 		_ = s.ranking.RecordExamScore(ctx, exam.ID, attempt.StudentID, core.Percentage)
 	}
 	_ = s.state.DeleteAttemptState(ctx, attempt.ID)
@@ -381,7 +412,7 @@ func (s *Service) SweepExpired(ctx context.Context, now time.Time, limit int) (i
 			return graded, err
 		}
 		saved, _ := s.state.GetAnswers(ctx, attempt.ID)
-		_, claimed, err := s.finalize(ctx, exam, attempt, saved, entity.AttemptExpired)
+		_, claimed, err := s.finalize(ctx, exam, attempt, mergeAnswers(saved, attempt.Checked), entity.AttemptExpired)
 		if err != nil {
 			return graded, err
 		}

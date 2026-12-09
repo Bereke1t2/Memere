@@ -121,6 +121,50 @@ void main() {
     expect(find.text('1 mock'), findsOneWidget);
   });
 
+  testWidgets('chapters fold by grade and open on tap', (tester) async {
+    MockExamEntity graded(String id, int grade, int unit) => MockExamEntity(
+          id: id,
+          title: 'Biology · Grade $grade Unit $unit',
+          subject: 'Biology',
+          grade: 12,
+          durationMinutes: 15,
+          totalMarks: 10,
+          passMarks: 5,
+          isPublished: true,
+          chapter: 'Grade $grade Unit $unit: Topic $grade.$unit',
+        );
+    final exams = SubjectExams(
+      chapters: [
+        graded('g11u1', 11, 1),
+        graded('g11u2', 11, 2),
+        graded('g12u1', 12, 1),
+      ],
+      fullMocks: const [],
+    );
+    await tester.pumpWidget(_wrap(const SubjectExamsScreen(subject: 'Biology'), [
+      subjectExamsProvider('Biology').overrideWith((ref) async => exams),
+      myAllExamAttemptsProvider.overrideWith((ref) async => const []),
+    ]));
+    await tester.pumpAndSettle();
+
+    // Closed: only the grades show.
+    expect(find.text('Grade 11'), findsOneWidget);
+    expect(find.text('Grade 12'), findsOneWidget);
+    expect(find.text('2 units'), findsOneWidget);
+    expect(find.byType(ExamListTile), findsNothing);
+
+    await tester.tap(find.text('Grade 11'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widgetList<ExamListTile>(find.byType(ExamListTile)).map((t) => t.title),
+      ['Topic 11.1', 'Topic 11.2'],
+    );
+
+    await tester.tap(find.text('Grade 11'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExamListTile), findsNothing);
+  });
+
   testWidgets('subject screen lists chapters in order with results',
       (tester) async {
     final exams = SubjectExams(

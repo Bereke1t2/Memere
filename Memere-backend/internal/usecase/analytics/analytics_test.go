@@ -240,6 +240,9 @@ func (f *fakeExamAttemptRepo) ListExpired(context.Context, time.Time, int) ([]*e
 	return nil, nil
 }
 func (f *fakeExamAttemptRepo) Update(context.Context, *entity.ExamAttempt) error { return nil }
+func (f *fakeExamAttemptRepo) LockCheckedAnswer(context.Context, uuid.UUID, string, any) (any, error) {
+	return nil, nil
+}
 func (f *fakeExamAttemptRepo) ClaimForGrading(context.Context, *entity.ExamAttempt) (bool, error) {
 	return true, nil
 }

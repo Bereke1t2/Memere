@@ -13,6 +13,7 @@ class MockExamEntity {
     this.chapter,
     this.year,
     this.questionCount = 0,
+    this.oldQuestionCount = 0,
     this.createdAt,
     this.updatedAt,
   });
@@ -38,6 +39,9 @@ class MockExamEntity {
 
   /// How many questions the exam holds. 0 when not known (offline copies).
   final int questionCount;
+
+  /// How many questions are only in the old curriculum (no unit tag).
+  final int oldQuestionCount;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 

@@ -4,6 +4,7 @@ import '../../../../core/errors/failures.dart';
 import '../entities/exam_answer_payload.dart';
 import '../entities/exam_attempt_analytics_entity.dart';
 import '../entities/exam_attempt_entity.dart';
+import '../entities/exam_check_entity.dart';
 import '../entities/exam_attempt_history_entity.dart';
 import '../entities/exam_result_entity.dart';
 import '../entities/exam_subject_entity.dart';
@@ -29,6 +30,16 @@ abstract class ExamRepository {
   Future<Either<Failure, ExamAttemptEntity>> startExam(
     String examId, {
     int? durationMinutes,
+    ExamMode mode = ExamMode.exam,
+    bool includeOld = true,
+    bool untimed = false,
+  });
+
+  /// Checks one answer in a practice attempt. The answer is locked after.
+  Future<Either<Failure, ExamCheckResult>> checkAnswer({
+    required String attemptId,
+    required String questionId,
+    required Object answer,
   });
 
   Future<Either<Failure, void>> saveProgress({

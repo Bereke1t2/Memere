@@ -13,6 +13,7 @@ import 'package:memere_mobile/features/auth/presentation/providers/auth_state_pr
 import 'package:memere_mobile/core/offline/sync_service.dart';
 import 'package:memere_mobile/features/exam/data/models/exam_result_model.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_answer_payload.dart';
+import 'package:memere_mobile/features/exam/domain/entities/exam_check_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_attempt_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_result_entity.dart';
 import 'package:memere_mobile/features/exam/domain/repositories/exam_repository.dart';
@@ -332,6 +333,9 @@ class _FakeExamRepository implements ExamRepository {
   Future<Either<Failure, ExamAttemptEntity>> startExam(
     String examId, {
     int? durationMinutes,
+    ExamMode mode = ExamMode.exam,
+    bool includeOld = true,
+    bool untimed = false,
   }) async {
     startCalls++;
     return startResult ??
@@ -339,6 +343,14 @@ class _FakeExamRepository implements ExamRepository {
           ServerFailure('no start configured'),
         );
   }
+
+  @override
+  Future<Either<Failure, ExamCheckResult>> checkAnswer({
+    required String attemptId,
+    required String questionId,
+    required Object answer,
+  }) async =>
+      const Left(ServerFailure('not used'));
 
   @override
   Future<Either<Failure, ExamResultEntity>> submitExam({

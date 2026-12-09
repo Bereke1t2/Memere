@@ -22,6 +22,35 @@ type ExamAttempt struct {
 	// DurationMinutes is the timer the student picked for this sitting; nil
 	// means the exam's own duration.
 	DurationMinutes *int
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// Mode is how the attempt runs: graded at the end, or checked as you go.
+	Mode AttemptMode
+	// ExcludeOld is true when old-curriculum-only questions are left out.
+	// The zero value is the full question set.
+	ExcludeOld bool
+	// Untimed is true for a practice sitting with no timer shown.
+	Untimed bool
+	// Checked holds the practice answers already checked, by question id.
+	// They are locked: later saves cannot change them.
+	Checked   map[string]any
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
+
+// AttemptMode is how an exam attempt runs.
+type AttemptMode string
+
+const (
+	// ModeExam grades the attempt at the end and counts toward points and
+	// rankings.
+	ModeExam AttemptMode = "exam"
+	// ModePractice checks each answer as the student goes. It never counts
+	// toward points, the leaderboard or the percentile.
+	ModePractice AttemptMode = "practice"
+)
+
+// IsPractice reports whether the attempt is a practice sitting.
+func (a *ExamAttempt) IsPractice() bool { return a.Mode == ModePractice }
+
+// Counts reports whether the attempt counts toward points and rankings: only
+// exam-mode attempts over the full question set do.
+func (a *ExamAttempt) Counts() bool { return !a.IsPractice() && !a.ExcludeOld }

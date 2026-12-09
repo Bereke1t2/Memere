@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:memere_mobile/core/storage/hive/models/downloaded_item.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_answer_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_attempt_history_entity.dart';
+import 'package:memere_mobile/features/exam/domain/entities/exam_check_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_question_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/mock_exam_entity.dart';
 import 'package:memere_mobile/features/exam/presentation/providers/exam_download_provider.dart';
@@ -29,6 +30,7 @@ const _full = MockExamEntity(
   instructions: 'Answer every question. Each one is worth one mark.',
   year: 2018,
   questionCount: 100,
+  oldQuestionCount: 30,
 );
 
 const _chapter = MockExamEntity(
@@ -52,7 +54,7 @@ Future<List<ExamStartChoice?>> _open(
   ExamSettings? settings,
 }) async {
   final results = <ExamStartChoice?>[];
-  await tester.binding.setSurfaceSize(const Size(400, 1000));
+  await tester.binding.setSurfaceSize(const Size(400, 1700));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     ProviderScope(
@@ -116,13 +118,13 @@ void main() {
     expect(find.text('2h'), findsOneWidget);
     expect(find.text('50/100'), findsOneWidget);
     expect(find.text('Your best 85%'), findsOneWidget);
-    expect(find.text('Timer 2h · Topics hidden'), findsOneWidget);
+    expect(find.text('Exam mode · Timer 2h · Topics hidden'), findsOneWidget);
     expect(find.text('Start'), findsOneWidget);
     expect(find.text('Customize'), findsOneWidget);
 
     // The options stay hidden until asked for.
-    expect(find.text('Your timer'), findsNothing);
-    expect(find.text('Shuffle questions'), findsNothing);
+    expect(find.text('Time in minutes'), findsNothing);
+    expect(find.text('Practice'), findsNothing);
   });
 
   testWidgets('Start returns the settings unchanged', (tester) async {
@@ -132,35 +134,86 @@ void main() {
     expect(results.single?.settings, ExamSettings.fullDefaults);
   });
 
-  testWidgets('Customize changes the timer and what each question shows',
+  testWidgets('the timer is typed in minutes', (tester) async {
+    final results = await _open(tester, _full);
+    await tester.tap(find.text('Customize'));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.add_rounded), findsNothing);
+    await tester.enterText(find.byType(TextField), '95');
+    await tester.pump();
+    expect(find.text('Use recommended'), findsOneWidget);
+
+    // A bad value shows an error and keeps the last good one.
+    await tester.enterText(find.byType(TextField), '0');
+    await tester.pump();
+    expect(find.text('Enter at least 1 minute'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '95');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text('Exam mode · Timer 1h 35m · Topics hidden'), findsOneWidget);
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(examTimerMinutes(_full, results.single!.settings), 95);
+  });
+
+  testWidgets('practice shows topic and unit, and can drop the timer',
       (tester) async {
     final results = await _open(tester, _full);
     await tester.tap(find.text('Customize'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Your timer'), findsOneWidget);
-    expect(find.text('Show unit'), findsOneWidget);
+    // Only practice can turn the timer off.
+    expect(find.text('No timer'), findsNothing);
+    await tester.tap(find.text('Practice'));
+    await tester.pumpAndSettle();
+    expect(find.text('No timer'), findsOneWidget);
+    await tester.tap(find.text('No timer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Time in minutes'), findsNothing);
 
-    await tester.tap(find.text('Relaxed'));
-    await tester.tap(find.text('Show topic'));
-    await tester.tap(find.text('Show unit'));
-    await tester.tap(find.text('Shuffle questions'));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Practice · No timer · Topics shown · Units shown'),
+      findsOneWidget,
+    );
+    // The main button says what it starts.
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Practice'));
+    await tester.pumpAndSettle();
+
+    final s = results.single!.settings;
+    expect(s.mode, ExamMode.practice);
+    expect(s.timed, isFalse);
+    expect(s.showTopic, isTrue);
+    expect(s.showUnit, isTrue);
+  });
+
+  testWidgets('old curriculum questions can be left out', (tester) async {
+    final results = await _open(tester, _full);
+    await tester.tap(find.text('Customize'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('30 of 100 questions are only in the old curriculum'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Include old curriculum'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 
+    // 70 questions are left.
+    expect(find.text('70'), findsOneWidget);
     expect(
-      find.text('Timer 3h · Topics shown · Units shown · Shuffled'),
+      find.text('Exam mode · Timer 2h · Topics hidden · New curriculum only'),
       findsOneWidget,
     );
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
-
-    final s = results.single!.settings;
-    expect(examTimerMinutes(_full, s), 180);
-    expect(s.showTopic, isTrue);
-    expect(s.showUnit, isTrue);
-    expect(s.shuffle, isTrue);
+    expect(results.single!.settings.includeOld, isFalse);
   });
 
   testWidgets('Reset puts back the defaults', (tester) async {
@@ -168,10 +221,11 @@ void main() {
       tester,
       _full,
       settings: const ExamSettings(
+        mode: ExamMode.practice,
         timerScale: 2,
         showTopic: true,
         showUnit: true,
-        shuffle: true,
+        includeOld: false,
       ),
     );
     await tester.tap(find.text('Customize'));
@@ -184,16 +238,19 @@ void main() {
     expect(results.single?.settings, ExamSettings.fullDefaults);
   });
 
-  testWidgets('chapter exams have no unit option', (tester) async {
+  testWidgets('chapter exams have no unit or old-curriculum option',
+      (tester) async {
     await _open(tester, _chapter);
     expect(find.text('BIOLOGY · CHAPTER EXAM'), findsOneWidget);
     expect(find.text('Unit 3: Ecology'), findsOneWidget);
-    expect(find.text('Timer 30 min · Topics shown'), findsOneWidget);
+    expect(
+        find.text('Exam mode · Timer 30 min · Topics shown'), findsOneWidget);
 
     await tester.tap(find.text('Customize'));
     await tester.pumpAndSettle();
     expect(find.text('Show topic'), findsOneWidget);
     expect(find.text('Show unit'), findsNothing);
+    expect(find.text('Include old curriculum'), findsNothing);
   });
 
   group('question card', () {
@@ -240,6 +297,50 @@ void main() {
       await pump(tester, topic: true, unit: true);
       expect(find.text('Cell biology'), findsOneWidget);
       expect(find.text('Grade 11 Unit 2: The cell'), findsOneWidget);
+    });
+
+    testWidgets('a checked practice answer shows the key and is locked',
+        (tester) async {
+      const two = ExamQuestionEntity(
+        questionId: 'q2',
+        text: 'Which organelle makes ATP?',
+        type: ExamQuestionType.multipleChoice,
+        marks: 1,
+        answers: [
+          ExamAnswerEntity(id: 'a', text: 'Mitochondria', orderIndex: 0),
+          ExamAnswerEntity(id: 'b', text: 'Ribosome', orderIndex: 1),
+        ],
+      );
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ExamQuestionCard(
+                question: two,
+                selectedAnswer: const ['b'],
+                onSingleAnswerSelected: (_, __) => taps++,
+                onMultiAnswerToggled: (_, __) {},
+                onShortAnswerChanged: (_, __) {},
+                check: const ExamCheckResult(
+                  questionId: 'q2',
+                  correct: false,
+                  answer: ['b'],
+                  correctAnswerIds: ['a'],
+                  explanation: 'The mitochondria make ATP.',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Not quite'), findsOneWidget);
+      expect(find.text('The mitochondria make ATP.'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Correct answer')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Your answer, wrong')), findsOneWidget);
+
+      await tester.tap(find.text('Mitochondria'));
+      expect(taps, 0);
     });
   });
 }

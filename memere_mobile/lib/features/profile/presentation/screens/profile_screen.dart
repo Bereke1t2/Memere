@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -377,13 +378,7 @@ class ProfileScreen extends ConsumerWidget {
                             ),
                           ),
                           SizedBox(height: 4),
-                          Text(
-                            'Version 1.0.0 (Build 42)',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: AppColors.textDisabled,
-                            ),
-                          ),
+                          _AppVersionText(),
                         ],
                       ),
                     ),
@@ -1789,6 +1784,33 @@ class _GuestProfileView extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The installed app's version and build, read from the platform so it always
+/// matches what the store shipped.
+class _AppVersionText extends StatelessWidget {
+  const _AppVersionText();
+
+  static final Future<PackageInfo> _info = PackageInfo.fromPlatform();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<PackageInfo>(
+      future: _info,
+      builder: (context, snap) {
+        final info = snap.data;
+        return Text(
+          info == null
+              ? ''
+              : 'Version ${info.version} (Build ${info.buildNumber})',
+          style: const TextStyle(
+            fontSize: 10.5,
+            color: AppColors.textDisabled,
+          ),
+        );
+      },
     );
   }
 }

@@ -134,6 +134,13 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(18, 16, 18, 40),
               children: [
+                if (result.isPractice || !result.includeOld) ...[
+                  _SittingNote(
+                    practice: result.isPractice,
+                    includeOld: result.includeOld,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 // Top Score Summary Card
                 ExamScoreSummary(result: result),
                 const SizedBox(height: 14),
@@ -371,6 +378,47 @@ class _ResultErrorState extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Says the result came from practice or a sitting without the old
+/// curriculum, so it does not count for points or the leaderboard.
+class _SittingNote extends StatelessWidget {
+  const _SittingNote({required this.practice, required this.includeOld});
+
+  final bool practice;
+  final bool includeOld;
+
+  @override
+  Widget build(BuildContext context) {
+    final what = [
+      if (practice) 'Practice',
+      if (!includeOld) 'New curriculum only',
+    ].join(' · ');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0x1FD99A2B),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0x66D99A2B)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.school_outlined, size: 18, color: Color(0xFFD99A2B)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '$what. Counts as done, but not for points or the leaderboard.',
+              style: const TextStyle(
+                color: Color(0xFFE8C27A),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
