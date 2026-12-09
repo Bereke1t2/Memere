@@ -374,6 +374,8 @@ class _AttemptBody extends ConsumerWidget {
             onSingleAnswerSelected: notifier.selectSingleAnswer,
             onMultiAnswerToggled: notifier.toggleMultiAnswer,
             onShortAnswerChanged: notifier.setShortAnswer,
+            showTopic: state.settings.showTopic,
+            showUnit: state.settings.showUnit,
           ),
         ),
         const SizedBox(height: 14),

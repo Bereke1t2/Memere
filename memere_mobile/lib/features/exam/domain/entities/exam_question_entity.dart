@@ -15,6 +15,7 @@ class ExamQuestionEntity {
     required this.marks,
     this.subject,
     this.topic,
+    this.chapter,
     this.imageUrl,
     required this.answers,
   });
@@ -25,6 +26,9 @@ class ExamQuestionEntity {
   final int marks;
   final String? subject;
   final String? topic;
+
+  /// The unit tag, like "Grade 12 Unit 3: Ecology". Null when untagged.
+  final String? chapter;
 
   /// A figure the question refers to, when it has one.
   final String? imageUrl;
