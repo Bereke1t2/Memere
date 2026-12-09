@@ -115,6 +115,126 @@ class SubjectTile extends StatelessWidget {
   }
 }
 
+/// A year on the hub's "Years" view: the year, how many subjects and exams
+/// it holds, and how many of them the student has finished.
+class YearTile extends StatelessWidget {
+  const YearTile({
+    super.key,
+    required this.group,
+    required this.done,
+    required this.onTap,
+  });
+
+  final ExamYearGroup group;
+  final int done;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = group.exams.length;
+    final subjects = group.subjectCount;
+    final details = [
+      _plural(subjects, 'subject', 'subjects'),
+      _plural(total, 'exam', 'exams'),
+    ].join(' · ');
+    final pct = total == 0 ? 0 : (done * 100 / total).round();
+
+    return Semantics(
+      button: true,
+      label: '${group.year} E.C. entrance exams, $details, $done done',
+      child: Material(
+        color: AppColors.bgSecondary,
+        borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+              border: Border.all(color: AppColors.borderStrong),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  // No fixed height: the badge grows with the text size the
+                  // student picked on their phone.
+                  width: 64,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.bgTertiary,
+                    borderRadius: BorderRadius.circular(AppSizes.radiusSm),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${group.year}',
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.textPrimary,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const Text(
+                        'E.C.',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${group.year} entrance exams',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        details,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ProgressStrip(
+                        value: total == 0 ? 0 : done / total,
+                        label: '$pct%',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.textMuted,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Thin progress bar with a trailing label.
 class ProgressStrip extends StatelessWidget {
   const ProgressStrip({super.key, required this.value, required this.label});

@@ -17,9 +17,17 @@ import '../widgets/exam_empty_state.dart';
 import '../widgets/exam_hub_widgets.dart';
 import '../widgets/exam_launcher.dart';
 
+/// How the hub home lists exams: by subject, or past entrance exams by year.
+enum ExamHubView { subjects, years }
+
+/// The hub view picked last, kept while the app runs.
+final examHubViewProvider =
+    StateProvider<ExamHubView>((ref) => ExamHubView.subjects);
+
 /// The exam hub: pick a subject, then practise it chapter by chapter or with
-/// full mock exams. Search finds any exam by name, subject or chapter, and an
-/// unfinished attempt is one tap away at the top.
+/// full mock exams, or pick a year to see that year's entrance exams. Search
+/// finds any exam by name, subject or chapter, and an unfinished attempt is
+/// one tap away at the top.
 class MockExamCatalogScreen extends ConsumerStatefulWidget {
   const MockExamCatalogScreen({super.key});
 
@@ -44,7 +52,8 @@ class _MockExamCatalogScreenState extends ConsumerState<MockExamCatalogScreen> {
       ..invalidate(studentPointsProvider)
       ..invalidate(allHubExamsProvider)
       ..invalidate(localExamResultsProvider)
-      ..invalidate(examSubjectsRawProvider);
+      ..invalidate(examSubjectsRawProvider)
+      ..invalidate(examYearsProvider);
     await ref
         .refresh(examSubjectsProvider.future)
         .catchError((_) => const <ExamSubjectEntity>[]);
@@ -53,6 +62,7 @@ class _MockExamCatalogScreenState extends ConsumerState<MockExamCatalogScreen> {
   @override
   Widget build(BuildContext context) {
     final searching = _query.trim().isNotEmpty;
+    final view = ref.watch(examHubViewProvider);
 
     return Scaffold(
       backgroundColor: AppColors.bgPrimary,
@@ -79,7 +89,17 @@ class _MockExamCatalogScreenState extends ConsumerState<MockExamCatalogScreen> {
                 _SearchResults(query: _query)
               else ...[
                 const _ContinueSliver(),
-                const _SubjectGridSliver(),
+                SliverToBoxAdapter(
+                  child: _HubViewSwitch(
+                    view: view,
+                    onChanged: (v) =>
+                        ref.read(examHubViewProvider.notifier).state = v,
+                  ),
+                ),
+                if (view == ExamHubView.subjects)
+                  const _SubjectGridSliver()
+                else
+                  const _YearListSliver(),
               ],
               const SliverToBoxAdapter(child: SizedBox(height: AppSizes.xl)),
             ],
@@ -306,6 +326,168 @@ class _SubjectGridSliver extends ConsumerWidget {
                   ),
                   childCount: subjects.length,
                 ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Switches the hub home between "Subjects" and "Years".
+class _HubViewSwitch extends StatelessWidget {
+  const _HubViewSwitch({required this.view, required this.onChanged});
+
+  final ExamHubView view;
+  final ValueChanged<ExamHubView> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget option(ExamHubView value, IconData icon, String label) {
+      final selected = view == value;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: Material(
+            color: selected ? AppColors.bgQuaternary : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppSizes.radiusSm),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppSizes.radiusSm),
+              onTap: () => onChanged(value),
+              child: SizedBox(
+                height: 36,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 16,
+                      color: selected
+                          ? AppColors.textPrimary
+                          : AppColors.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: selected
+                            ? AppColors.textPrimary
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSizes.screenPaddingH,
+        0,
+        AppSizes.screenPaddingH,
+        AppSizes.md,
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: AppColors.bgSecondary,
+          borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+          border: Border.all(color: AppColors.borderStrong),
+        ),
+        child: Row(
+          children: [
+            option(ExamHubView.subjects, Icons.grid_view_rounded, 'Subjects'),
+            const SizedBox(width: 4),
+            option(ExamHubView.years, Icons.calendar_month_rounded, 'Years'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Past entrance exams grouped by year, newest first.
+class _YearListSliver extends ConsumerWidget {
+  const _YearListSliver();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final yearsAsync = ref.watch(examYearsProvider);
+    final progress = ref.watch(examProgressByIdProvider);
+
+    return yearsAsync.when(
+      loading: () => SliverPadding(
+        padding:
+            const EdgeInsets.symmetric(horizontal: AppSizes.screenPaddingH),
+        sliver: SliverList.separated(
+          itemCount: 5,
+          separatorBuilder: (_, __) => const SizedBox(height: 10),
+          itemBuilder: (_, __) => Container(
+            height: 76,
+            decoration: BoxDecoration(
+              color: AppColors.bgSecondary,
+              borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+              border: Border.all(color: AppColors.border),
+            ),
+          ),
+        ),
+      ),
+      error: (error, _) => SliverFillRemaining(
+        hasScrollBody: false,
+        child: ExamEmptyState(
+          icon: Icons.wifi_off_rounded,
+          title: 'Could not load exams',
+          body: error is Failure
+              ? error.message
+              : 'Check your connection and try again.',
+          buttonLabel: 'Retry',
+          onPressed: () => ref.invalidate(examYearsProvider),
+        ),
+      ),
+      data: (years) {
+        if (years.isEmpty) {
+          return const SliverFillRemaining(
+            hasScrollBody: false,
+            child: ExamEmptyState(
+              icon: Icons.calendar_month_rounded,
+              title: 'No exams by year yet',
+              body:
+                  'Past entrance exams show up here once their year is set. You can still find every exam under Subjects.',
+            ),
+          );
+        }
+        return SliverMainAxisGroup(
+          slivers: [
+            const SliverToBoxAdapter(
+              child: _SectionLabel('Entrance exams by year'),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSizes.screenPaddingH,
+              ),
+              sliver: SliverList.separated(
+                itemCount: years.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, i) {
+                  final group = years[i];
+                  final done = group.exams
+                      .where((e) => progress[e.id]?.isCompleted ?? false)
+                      .length;
+                  return YearTile(
+                    group: group,
+                    done: done,
+                    onTap: () =>
+                        context.push(AppRoutes.yearExamsPath(group.year)),
+                  );
+                },
               ),
             ),
           ],
