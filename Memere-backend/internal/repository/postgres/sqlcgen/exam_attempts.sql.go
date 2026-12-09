@@ -212,7 +212,7 @@ SELECT
     count(*) FILTER (WHERE a.score >= e.pass_marks)            AS passed_count
 FROM courses.exam_attempts a
 JOIN courses.exams e ON e.id = a.exam_id
-WHERE a.exam_id = $1 AND a.status = 'graded'
+WHERE a.exam_id = $1 AND a.status = 'graded' AND a.mode = 'exam'
 `
 
 type GetExamAttemptStatsRow struct {
@@ -404,6 +404,7 @@ FROM (
            MAX(percentage) AS best_percentage
     FROM courses.exam_attempts
     WHERE student_id = $1 AND status = 'graded' AND score IS NOT NULL
+      AND mode = 'exam' AND include_old
     GROUP BY exam_id
 ) best
 `

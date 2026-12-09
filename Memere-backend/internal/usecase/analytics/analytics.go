@@ -123,7 +123,8 @@ func (s *Service) GetAttemptAnalytics(ctx context.Context, actor *Actor, attempt
 		out.Percentage = *attempt.Percentage
 	}
 
-	if s.ranking != nil && actor != nil {
+	// Practice and trimmed sittings are not ranked, so they show no percentile.
+	if s.ranking != nil && actor != nil && attempt.Counts() {
 		if pct, ok, err := s.ranking.PercentileRank(ctx, attempt.ExamID, actor.UserID); err == nil && ok {
 			p := pct
 			out.Percentile = &p

@@ -290,6 +290,7 @@ func NewRouter(deps Deps) *gin.Engine {
 	{
 		examAttempts.GET("/my", optionalAuth, deps.Exams.ListMyAttempts)
 		examAttempts.PATCH("/:id", optionalAuth, deps.Exams.SaveProgress)
+		examAttempts.POST("/:id/check", optionalAuth, deps.Exams.Check)
 		examAttempts.POST("/:id/submit", optionalAuth, deps.Exams.Submit)
 		examAttempts.GET("/:id/results", optionalAuth, deps.Exams.GetResult)
 		examAttempts.GET("/:id/analytics", optionalAuth, deps.Analytics.AttemptAnalytics)

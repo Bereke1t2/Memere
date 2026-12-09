@@ -34,7 +34,7 @@ SELECT
     least(floor(a.percentage / 10), 9)::int AS bucket,
     count(*)                                AS attempts
 FROM courses.exam_attempts a
-WHERE a.exam_id = $1 AND a.status = 'graded' AND a.percentage IS NOT NULL
+WHERE a.exam_id = $1 AND a.status = 'graded' AND a.percentage IS NOT NULL AND a.mode = 'exam'
 GROUP BY 1
 ORDER BY 1
 `
@@ -118,7 +118,7 @@ SELECT
     count(a.id) FILTER (WHERE a.status = 'in_progress')                        AS in_progress_count,
     (max(a.submitted_at) FILTER (WHERE a.status = 'graded'))::timestamptz      AS last_submitted_at
 FROM courses.exams e
-LEFT JOIN courses.exam_attempts a ON a.exam_id = e.id
+LEFT JOIN courses.exam_attempts a ON a.exam_id = e.id AND a.mode = 'exam'
 WHERE e.id = ANY($1::uuid[])
 GROUP BY e.id
 `

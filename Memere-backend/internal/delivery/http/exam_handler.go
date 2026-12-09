@@ -285,7 +285,12 @@ func (h *ExamHandler) Start(c *gin.Context) {
 			return
 		}
 	}
-	view, err := h.svc.StartExamWithTimer(c.Request.Context(), examActor(c), examID, req.DurationMinutes)
+	view, err := h.svc.StartExamWithOptions(c.Request.Context(), examActor(c), examID, exam.StartOptions{
+		TimerMinutes: req.DurationMinutes,
+		Mode:         req.Mode,
+		ExcludeOld:   req.IncludeOld != nil && !*req.IncludeOld,
+		Untimed:      req.Untimed,
+	})
 	if err != nil {
 		respondError(c, err)
 		return
@@ -311,6 +316,29 @@ func (h *ExamHandler) SaveProgress(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// Check handles POST /exam-attempts/:id/check → 200. In a practice attempt
+// it checks one answer, locks it, and returns the key and explanation for
+// that question only.
+func (h *ExamHandler) Check(c *gin.Context) {
+	attemptID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	var req dto.CheckAnswerRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, apperror.BadRequest("invalid request body", err))
+		return
+	}
+	res, err := h.svc.CheckAnswer(c.Request.Context(), examActor(c), attemptID, req.QuestionID, req.Answer)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	resp := dto.NewCheckAnswerResponse(*res)
+	respondJSON(c, http.StatusOK, &resp)
 }
 
 // Submit handles POST /exam-attempts/:id/submit → 200 (graded result).

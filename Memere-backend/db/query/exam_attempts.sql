@@ -83,7 +83,7 @@ SELECT
     count(*) FILTER (WHERE a.score >= e.pass_marks)            AS passed_count
 FROM courses.exam_attempts a
 JOIN courses.exams e ON e.id = a.exam_id
-WHERE a.exam_id = $1 AND a.status = 'graded';
+WHERE a.exam_id = $1 AND a.status = 'graded' AND a.mode = 'exam';
 
 -- name: ListExamAttemptStatsByExamIDs :many
 -- Per-exam aggregates for the teacher/admin analytics overview (§9.3): graded
@@ -99,7 +99,7 @@ SELECT
     count(a.id) FILTER (WHERE a.status = 'in_progress')                        AS in_progress_count,
     (max(a.submitted_at) FILTER (WHERE a.status = 'graded'))::timestamptz      AS last_submitted_at
 FROM courses.exams e
-LEFT JOIN courses.exam_attempts a ON a.exam_id = e.id
+LEFT JOIN courses.exam_attempts a ON a.exam_id = e.id AND a.mode = 'exam'
 WHERE e.id = ANY($1::uuid[])
 GROUP BY e.id;
 
@@ -110,7 +110,7 @@ SELECT
     least(floor(a.percentage / 10), 9)::int AS bucket,
     count(*)                                AS attempts
 FROM courses.exam_attempts a
-WHERE a.exam_id = $1 AND a.status = 'graded' AND a.percentage IS NOT NULL
+WHERE a.exam_id = $1 AND a.status = 'graded' AND a.percentage IS NOT NULL AND a.mode = 'exam'
 GROUP BY 1
 ORDER BY 1;
 
@@ -146,5 +146,6 @@ FROM (
            MAX(percentage) AS best_percentage
     FROM courses.exam_attempts
     WHERE student_id = $1 AND status = 'graded' AND score IS NOT NULL
+      AND mode = 'exam' AND include_old
     GROUP BY exam_id
 ) best;

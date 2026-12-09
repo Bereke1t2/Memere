@@ -77,29 +77,32 @@ type ExamResponse struct {
 	// Year is the Ethiopian-calendar exam year, null when not known.
 	Year *int `json:"year"`
 	// QuestionCount is how many questions the exam holds.
-	QuestionCount int       `json:"question_count"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	QuestionCount int `json:"question_count"`
+	// OldQuestionCount is how many questions are only in the old curriculum.
+	OldQuestionCount int       `json:"old_question_count"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 // NewExamResponse maps an exam entity to its response.
 func NewExamResponse(e *entity.Exam) ExamResponse {
 	return ExamResponse{
-		ID:              e.ID,
-		CourseID:        e.CourseID,
-		Title:           e.Title,
-		Subject:         e.Subject,
-		Grade:           e.Grade,
-		DurationMinutes: e.DurationMinutes,
-		TotalMarks:      e.TotalMarks,
-		PassMarks:       e.PassMarks,
-		Instructions:    e.Instructions,
-		IsPublished:     e.IsPublished,
-		Chapter:         e.Chapter,
-		Year:            e.Year,
-		QuestionCount:   e.QuestionCount,
-		CreatedAt:       e.CreatedAt,
-		UpdatedAt:       e.UpdatedAt,
+		ID:               e.ID,
+		CourseID:         e.CourseID,
+		Title:            e.Title,
+		Subject:          e.Subject,
+		Grade:            e.Grade,
+		DurationMinutes:  e.DurationMinutes,
+		TotalMarks:       e.TotalMarks,
+		PassMarks:        e.PassMarks,
+		Instructions:     e.Instructions,
+		IsPublished:      e.IsPublished,
+		Chapter:          e.Chapter,
+		Year:             e.Year,
+		QuestionCount:    e.QuestionCount,
+		OldQuestionCount: e.OldQuestionCount,
+		CreatedAt:        e.CreatedAt,
+		UpdatedAt:        e.UpdatedAt,
 	}
 }
 
@@ -156,6 +159,14 @@ type StartExamResponse struct {
 	RemainingSeconds *int                         `json:"remaining_seconds"`
 	TotalMarks       int                          `json:"total_marks"`
 	Questions        []ExamQuestionClientResponse `json:"questions"`
+	// Mode is "exam" or "practice". IncludeOld is false when old-curriculum
+	// questions were left out. Timed is false for a practice sitting with no
+	// timer (expires_at and remaining_seconds are then null).
+	Mode       string `json:"mode"`
+	IncludeOld bool   `json:"include_old"`
+	Timed      bool   `json:"timed"`
+	// Checked are the practice answers already checked, with their feedback.
+	Checked []CheckAnswerResponse `json:"checked"`
 }
 
 // NewStartExamResponse maps the live exam attempt view to its response.
@@ -187,7 +198,60 @@ func NewStartExamResponse(v *exam.ExamAttemptClientView) StartExamResponse {
 		RemainingSeconds: v.RemainingSeconds,
 		TotalMarks:       v.TotalMarks,
 		Questions:        questions,
+		Mode:             modeOrExam(v.Mode),
+		IncludeOld:       v.IncludeOld,
+		Timed:            v.Timed,
+		Checked:          NewCheckAnswerResponses(v.Checked),
 	}
+}
+
+func modeOrExam(m entity.AttemptMode) string {
+	if m == "" {
+		return string(entity.ModeExam)
+	}
+	return string(m)
+}
+
+// CheckAnswerRequest is the body of POST /exam-attempts/:id/check: one answer
+// to check in a practice attempt (same shape as a saved answer).
+type CheckAnswerRequest struct {
+	QuestionID uuid.UUID `json:"question_id" binding:"required"`
+	Answer     any       `json:"answer" binding:"required"`
+}
+
+// CheckAnswerResponse is the feedback for one checked practice answer.
+type CheckAnswerResponse struct {
+	QuestionID       uuid.UUID   `json:"question_id"`
+	Correct          bool        `json:"correct"`
+	Answer           any         `json:"answer"`
+	CorrectAnswerIDs []uuid.UUID `json:"correct_answer_ids"`
+	CorrectTexts     []string    `json:"correct_texts,omitempty"`
+	Explanation      *string     `json:"explanation"`
+}
+
+// NewCheckAnswerResponse maps one check result.
+func NewCheckAnswerResponse(r exam.CheckResult) CheckAnswerResponse {
+	ids := r.CorrectAnswerIDs
+	if ids == nil {
+		ids = []uuid.UUID{}
+	}
+	return CheckAnswerResponse{
+		QuestionID:       r.QuestionID,
+		Correct:          r.Correct,
+		Answer:           r.Answer,
+		CorrectAnswerIDs: ids,
+		CorrectTexts:     r.CorrectTexts,
+		Explanation:      r.Explanation,
+	}
+}
+
+// NewCheckAnswerResponses maps every checked answer (never null).
+func NewCheckAnswerResponses(rs []exam.CheckResult) []CheckAnswerResponse {
+	out := make([]CheckAnswerResponse, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, NewCheckAnswerResponse(r))
+	}
+	return out
 }
 
 // FeedbackAnswerResponse is one answer option revealed in the result review.
@@ -230,6 +294,8 @@ type ExamResultResponse struct {
 	SubmittedAt      *time.Time                      `json:"submitted_at"`
 	Feedback         []ExamQuestionFeedbackResponse  `json:"feedback"`
 	SubjectBreakdown map[string]SubjectScoreResponse `json:"subject_breakdown"`
+	Mode             string                          `json:"mode"`
+	IncludeOld       bool                            `json:"include_old"`
 }
 
 // NewExamResultResponse maps a graded exam result to its response.
@@ -277,6 +343,8 @@ func NewExamResultResponse(r *exam.ExamResult) ExamResultResponse {
 		SubmittedAt:      r.SubmittedAt,
 		Feedback:         feedback,
 		SubjectBreakdown: breakdown,
+		Mode:             modeOrExam(r.Mode),
+		IncludeOld:       r.IncludeOld,
 	}
 }
 
@@ -289,6 +357,8 @@ type ExamAttemptHistoryResponse struct {
 	Percentage  *float64   `json:"percentage"`
 	StartedAt   time.Time  `json:"started_at"`
 	SubmittedAt *time.Time `json:"submitted_at"`
+	Mode        string     `json:"mode"`
+	IncludeOld  bool       `json:"include_old"`
 }
 
 // NewExamAttemptHistoryResponse maps an entity.ExamAttempt to history item.
@@ -301,6 +371,8 @@ func NewExamAttemptHistoryResponse(a *entity.ExamAttempt) ExamAttemptHistoryResp
 		Percentage:  a.Percentage,
 		StartedAt:   a.StartedAt,
 		SubmittedAt: a.SubmittedAt,
+		Mode:        modeOrExam(a.Mode),
+		IncludeOld:  !a.ExcludeOld,
 	}
 }
 
@@ -318,4 +390,10 @@ func NewExamAttemptHistoryListResponse(attempts []*entity.ExamAttempt) []ExamAtt
 // keep the exam's own duration.
 type StartExamRequest struct {
 	DurationMinutes *int `json:"duration_minutes"`
+	// Mode is "exam" (default) or "practice".
+	Mode string `json:"mode"`
+	// IncludeOld false leaves out old-curriculum-only questions (default true).
+	IncludeOld *bool `json:"include_old"`
+	// Untimed runs a practice sitting with no timer shown.
+	Untimed bool `json:"untimed"`
 }

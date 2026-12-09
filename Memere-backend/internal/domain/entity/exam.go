@@ -28,7 +28,10 @@ type Exam struct {
 	Year *int
 	// QuestionCount is how many questions the exam holds. Filled on reads.
 	QuestionCount int
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	DeletedAt     *time.Time
+	// OldQuestionCount is how many of them are only in the old curriculum
+	// (no unit tag). Filled on reads.
+	OldQuestionCount int
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeletedAt        *time.Time
 }

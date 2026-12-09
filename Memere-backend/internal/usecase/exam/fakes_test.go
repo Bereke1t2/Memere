@@ -236,6 +236,7 @@ func (f *fakeExamRepo) GetQuestionsForClient(_ context.Context, examID uuid.UUID
 			Type:       qa.Question.Type,
 			Subject:    qa.Question.Subject,
 			Topic:      qa.Question.Topic,
+			Chapter:    qa.Question.Chapter,
 			Answers:    answers,
 		})
 	}
@@ -385,6 +386,28 @@ func (f *fakeExamAttemptRepo) ClaimForGrading(_ context.Context, a *entity.ExamA
 	cp := *cur
 	*a = cp
 	return true, nil
+}
+
+func (f *fakeExamAttemptRepo) LockCheckedAnswer(_ context.Context, attemptID uuid.UUID, questionID string, answer any) (any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cur, ok := f.byID[attemptID]
+	if !ok {
+		return nil, apperror.NotFound("exam attempt not found", nil)
+	}
+	if prev, done := cur.Checked[questionID]; done {
+		return prev, nil
+	}
+	if cur.Status != entity.AttemptInProgress {
+		return nil, apperror.New(409, "INVALID_ATTEMPT_STATE", "attempt is not in progress", nil)
+	}
+	checked := make(map[string]any, len(cur.Checked)+1)
+	for k, v := range cur.Checked {
+		checked[k] = v
+	}
+	checked[questionID] = answer
+	cur.Checked = checked
+	return answer, nil
 }
 
 func (f *fakeExamAttemptRepo) ListGradedBySubject(context.Context, uuid.UUID, string) ([]*entity.ExamAttempt, error) {

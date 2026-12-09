@@ -2,6 +2,7 @@ package exam
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,12 +19,25 @@ func (s *Service) attemptView(ctx context.Context, exam *entity.Exam, attempt *e
 	if err != nil {
 		return nil, err
 	}
+	clientQs = clientQuestionsFor(attempt, clientQs)
 	expiresAt := attempt.StartedAt.Add(attemptDuration(exam, attempt))
-	return s.buildView(exam, attempt, &expiresAt, clientQs), nil
+	view := s.buildView(exam, attempt, &expiresAt, clientQs)
+	if attempt.IsPractice() && len(attempt.Checked) > 0 {
+		gradables, err := s.gradablesFor(ctx, exam, attempt)
+		if err != nil {
+			return nil, err
+		}
+		view.Checked = checkedResults(gradables, attempt.Checked)
+	}
+	return view, nil
 }
 
 // buildView assembles the answer-key-free client view for an attempt.
 func (s *Service) buildView(exam *entity.Exam, attempt *entity.ExamAttempt, expiresAt *time.Time, clientQs []repository.ClientExamQuestion) *ExamAttemptClientView {
+	if attempt.Untimed {
+		// No timer shown. The server still closes the sitting at its deadline.
+		expiresAt = nil
+	}
 	var remaining *int
 	if expiresAt != nil {
 		secs := int(expiresAt.Sub(s.now()).Seconds())
@@ -31,6 +45,14 @@ func (s *Service) buildView(exam *entity.Exam, attempt *entity.ExamAttempt, expi
 			secs = 0
 		}
 		remaining = &secs
+	}
+
+	total := exam.TotalMarks
+	if attempt.ExcludeOld {
+		total = 0
+		for _, q := range clientQs {
+			total += q.Marks
+		}
 	}
 
 	questions := make([]QuestionClientView, len(clientQs))
@@ -59,15 +81,18 @@ func (s *Service) buildView(exam *entity.Exam, attempt *entity.ExamAttempt, expi
 		StartedAt:        attempt.StartedAt,
 		ExpiresAt:        expiresAt,
 		RemainingSeconds: remaining,
-		TotalMarks:       exam.TotalMarks,
+		TotalMarks:       total,
 		Questions:        questions,
+		Mode:             attempt.Mode,
+		IncludeOld:       !attempt.ExcludeOld,
+		Timed:            !attempt.Untimed,
 	}
 }
 
 // gradeView re-grades a terminal attempt from its persisted answers_snapshot and
 // returns the result view (used by GetExamResult for already-graded attempts).
 func (s *Service) gradeView(ctx context.Context, exam *entity.Exam, attempt *entity.ExamAttempt) (*ExamResult, error) {
-	gradables, err := s.loadGradables(ctx, exam.ID)
+	gradables, err := s.gradablesFor(ctx, exam, attempt)
 	if err != nil {
 		return nil, err
 	}
@@ -154,15 +179,24 @@ func (s *Service) result(exam *entity.Exam, attempt *entity.ExamAttempt, core gr
 		breakdown[k] = SubjectScore{Earned: v.Earned, Possible: v.Possible}
 	}
 
+	// A sitting without the old-curriculum questions is out of fewer marks,
+	// so the pass mark shrinks in step.
+	passMarks := exam.PassMarks
+	if attempt.ExcludeOld && exam.TotalMarks > 0 && core.Total != exam.TotalMarks {
+		passMarks = int(math.Ceil(float64(exam.PassMarks) * float64(core.Total) / float64(exam.TotalMarks)))
+	}
+
 	return &ExamResult{
+		Mode:             attempt.Mode,
+		IncludeOld:       !attempt.ExcludeOld,
 		AttemptID:        attempt.ID,
 		ExamID:           exam.ID,
 		Status:           attempt.Status,
 		Score:            core.Score,
 		TotalMarks:       core.Total,
 		Percentage:       core.Percentage,
-		PassMarks:        exam.PassMarks,
-		Passed:           int(core.Score) >= exam.PassMarks,
+		PassMarks:        passMarks,
+		Passed:           int(core.Score) >= passMarks,
 		Feedback:         feedback,
 		SubjectBreakdown: breakdown,
 	}
