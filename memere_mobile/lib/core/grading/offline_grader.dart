@@ -1,3 +1,4 @@
+import '../../features/exam/domain/entities/exam_check_entity.dart';
 import '../../features/exam/data/models/exam_feedback_answer_model.dart';
 import '../../features/exam/data/models/exam_question_feedback_model.dart';
 import '../../features/exam/data/models/exam_result_model.dart';
@@ -89,11 +90,15 @@ class OfflineGrader {
     );
   }
 
+  /// Grades [exam] as sat: pass a trimmed exam (see `examForSitting`) when
+  /// the student left out the old-curriculum questions.
   static ExamResultModel gradeExam({
     required OfflineExam exam,
     required Map<String, OfflineAnswerInput> submission,
     required String attemptId,
     DateTime? takenAt,
+    ExamMode mode = ExamMode.exam,
+    bool includeOld = true,
   }) {
     final scored = _grade(exam.questions, submission);
     final pct = scored.total > 0 ? scored.earned / scored.total * 100 : 0.0;
@@ -139,6 +144,29 @@ class OfflineGrader {
       submittedAt: takenAt ?? DateTime.now(),
       feedback: feedback,
       subjectBreakdown: breakdown,
+      mode: mode,
+      includeOld: includeOld,
+    );
+  }
+
+  /// Checks one practice answer on the device, like the server's check:
+  /// whether it is right, the key for this question, and the explanation.
+  static ExamCheckResult checkExamAnswer(OfflineQuestion q, Object answer) {
+    final input = offlineSubmissionFromRaw([q], {q.id: answer})[q.id] ??
+        const OfflineAnswerInput();
+    return ExamCheckResult(
+      questionId: q.id,
+      correct: _isResponseCorrect(q, input),
+      answer: answer,
+      correctAnswerIds: q.type == OfflineQuestionType.shortAnswer
+          ? const []
+          : q.correctAnswerIds,
+      correctTexts: q.type == OfflineQuestionType.shortAnswer
+          ? q.answers.where((a) => a.isCorrect).map((a) => a.text).toList()
+          : const [],
+      explanation: q.explanation != null && q.explanation!.trim().isNotEmpty
+          ? q.explanation
+          : null,
     );
   }
 

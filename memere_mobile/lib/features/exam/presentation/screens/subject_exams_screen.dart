@@ -190,7 +190,7 @@ final examSortProvider = StateProvider.family<ExamSort, bool>(
   (ref, chapters) => chapters ? ExamSort.curriculum : ExamSort.newest,
 );
 
-class _ChapterList extends ConsumerWidget {
+class _ChapterList extends ConsumerStatefulWidget {
   const _ChapterList({
     required this.chapters,
     required this.progress,
@@ -202,7 +202,23 @@ class _ChapterList extends ConsumerWidget {
   final Future<void> Function() onRefresh;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ChapterList> createState() => _ChapterListState();
+}
+
+class _ChapterListState extends ConsumerState<_ChapterList> {
+  /// Grades whose units are showing. All start closed, so a subject opens as
+  /// a short list of grades.
+  final Set<int> _open = {};
+
+  void _toggle(int grade) => setState(
+        () => _open.contains(grade) ? _open.remove(grade) : _open.add(grade),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final chapters = widget.chapters;
+    final progress = widget.progress;
+    final onRefresh = widget.onRefresh;
     final sort = ref.watch(examSortProvider(true));
     final downloaded = ref.watch(downloadedExamIdsProvider);
     final sorted = sortExams(chapters, sort, progress);
@@ -211,9 +227,13 @@ class _ChapterList extends ConsumerWidget {
     // that grade's chapters.
     final rows = <Object>[];
     if (sort.groupsByGrade) {
+      final grades = <int>{for (final e in sorted) chapterGrade(e)};
+      // With one grade there is nothing to fold.
+      final single = grades.length == 1;
       int? grade;
       for (final exam in sorted) {
         final g = chapterGrade(exam);
+        final open = single || _open.contains(g);
         if (g != grade) {
           grade = g;
           final inGrade = sorted.where((e) => chapterGrade(e) == g).toList();
@@ -224,10 +244,12 @@ class _ChapterList extends ConsumerWidget {
               done: inGrade
                   .where((e) => progress[e.id]?.isCompleted ?? false)
                   .length,
+              open: open,
+              foldable: !single,
             ),
           );
         }
-        rows.add(exam);
+        if (open) rows.add(exam);
       }
     } else {
       rows.addAll(sorted);
@@ -272,7 +294,11 @@ class _ChapterList extends ConsumerWidget {
                 }
                 final row = rows[i - 1];
                 if (row is _GradeGroup) {
-                  return _GradeHeader(group: row, first: i == 1);
+                  return _GradeHeader(
+                    group: row,
+                    first: i == 1,
+                    onTap: row.foldable ? () => _toggle(row.grade) : null,
+                  );
                 }
                 final exam = row as MockExamEntity;
                 final label = parseChapter(exam.chapter ?? '');
@@ -310,26 +336,38 @@ class _GradeGroup {
     required this.grade,
     required this.total,
     required this.done,
+    this.open = true,
+    this.foldable = false,
   });
 
   final int grade;
   final int total;
   final int done;
+
+  /// Whether the grade's units are showing.
+  final bool open;
+
+  /// Whether tapping the header opens and closes it.
+  final bool foldable;
 }
 
 /// Starts a grade's section in the chapter list: its name and how much of it
 /// is done.
 class _GradeHeader extends StatelessWidget {
-  const _GradeHeader({required this.group, required this.first});
+  const _GradeHeader({required this.group, required this.first, this.onTap});
 
   final _GradeGroup group;
   final bool first;
 
+  /// Opens or closes the grade; null when it can't fold.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final value = group.total == 0 ? 0.0 : group.done / group.total;
-    return Padding(
-      padding: EdgeInsets.only(top: first ? 4 : 18, bottom: 10),
+    final units = '${group.total} unit${group.total == 1 ? '' : 's'}';
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -356,9 +394,15 @@ class _GradeHeader extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Container(height: 1, color: AppColors.borderStrong),
+                child: Text(
+                  units,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
               ),
-              const SizedBox(width: 10),
               Text(
                 '${group.done}/${group.total} done',
                 style: const TextStyle(
@@ -367,9 +411,20 @@ class _GradeHeader extends StatelessWidget {
                   color: AppColors.textMuted,
                 ),
               ),
+              if (onTap != null) ...[
+                const SizedBox(width: 6),
+                AnimatedRotation(
+                  turns: group.open ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(2),
             child: LinearProgressIndicator(
@@ -381,6 +436,29 @@ class _GradeHeader extends StatelessWidget {
           ),
         ],
       ),
+    );
+
+    return Padding(
+      padding: EdgeInsets.only(top: first ? 4 : 10, bottom: 8),
+      child: onTap == null
+          ? header
+          : Semantics(
+              button: true,
+              expanded: group.open,
+              label: 'Grade ${group.grade}, $units',
+              child: Material(
+                color: AppColors.bgSecondary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: AppColors.borderStrong),
+                ),
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(14),
+                  child: header,
+                ),
+              ),
+            ),
     );
   }
 }

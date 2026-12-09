@@ -1,3 +1,4 @@
+import '../../domain/entities/exam_check_entity.dart';
 import '../../domain/entities/exam_result_entity.dart';
 import '../../domain/entities/exam_subject_score_entity.dart';
 import 'exam_model_helpers.dart';
@@ -17,6 +18,8 @@ class ExamResultModel extends ExamResultEntity {
     super.submittedAt,
     required super.feedback,
     required super.subjectBreakdown,
+    super.mode,
+    super.includeOld,
   });
 
   factory ExamResultModel.fromJson(Map<String, dynamic> json) {
@@ -59,6 +62,8 @@ class ExamResultModel extends ExamResultEntity {
       submittedAt: examDateValue(json['submitted_at']),
       feedback: feedback,
       subjectBreakdown: breakdown,
+      mode: ExamMode.parse(json['mode']),
+      includeOld: json['include_old'] != false,
     );
   }
 
@@ -76,6 +81,8 @@ class ExamResultModel extends ExamResultEntity {
         'pass_marks': passMarks,
         'passed': passed,
         'submitted_at': submittedAt?.toIso8601String(),
+        'mode': mode.wire,
+        'include_old': includeOld,
         'feedback': feedback
             .whereType<ExamQuestionFeedbackModel>()
             .map((item) => item.toJson())

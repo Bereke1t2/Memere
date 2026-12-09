@@ -18,6 +18,7 @@ import '../../domain/usecases/save_exam_progress_usecase.dart';
 import '../../domain/usecases/submit_exam_usecase.dart';
 import 'exam_providers.dart';
 import 'exam_settings.dart';
+import '../../domain/entities/exam_check_entity.dart';
 
 /// Holds a freshly started attempt so the attempt screen can adopt it without
 /// starting a second attempt. Set by the catalog card right before navigating.
@@ -54,14 +55,29 @@ class ExamAttemptState {
     this.saveError,
     this.isSubmitting = false,
     this.hasUnsavedChanges = false,
-    this.settings = ExamSettings.fullDefaults,
+    this.settings = const ExamSettings(showTopic: false, showUnit: false),
+    this.checking = const {},
+    this.checkError,
   });
 
   final ExamAttemptEntity attempt;
 
   /// How the student chose to run this attempt (what to show on each
-  /// question). Shuffling is already applied to [attempt]'s questions.
+  /// question).
   final ExamSettings settings;
+
+  /// Practice questions whose Check is on its way.
+  final Set<String> checking;
+
+  /// Why the last Check failed, if it did.
+  final String? checkError;
+
+  /// Practice: how many checked answers were right, out of how many checked.
+  int get correctCount =>
+      attempt.checked.values.where((c) => c.correct).length;
+  int get checkedCount => attempt.checked.length;
+
+  bool isChecked(String questionId) => attempt.checked.containsKey(questionId);
   final int currentIndex;
   final ExamAnswerPayload answers;
   final bool isSaving;
@@ -84,6 +100,9 @@ class ExamAttemptState {
     bool? isSubmitting,
     bool? hasUnsavedChanges,
     bool clearSaveError = false,
+    Set<String>? checking,
+    String? checkError,
+    bool clearCheckError = false,
   }) {
     return ExamAttemptState(
       attempt: attempt ?? this.attempt,
@@ -95,6 +114,8 @@ class ExamAttemptState {
       isSubmitting: isSubmitting ?? this.isSubmitting,
       hasUnsavedChanges: hasUnsavedChanges ?? this.hasUnsavedChanges,
       settings: settings,
+      checking: checking ?? this.checking,
+      checkError: clearCheckError ? null : checkError ?? this.checkError,
     );
   }
 }
@@ -135,8 +156,15 @@ class ExamAttemptNotifier
           'This exam is not downloaded. Download it first to take it offline.',
         );
       }
+      final saved = await _savedSettings(arg.attemptId);
       return _withSettings(
-        buildLocalExamAttempt(exam, attemptId: arg.attemptId),
+        buildLocalExamAttempt(
+          exam,
+          attemptId: arg.attemptId,
+          mode: saved?.mode ?? ExamMode.exam,
+          includeOld: saved?.includeOld ?? true,
+          untimed: !(saved?.timed ?? true),
+        ),
       );
     }
 
@@ -146,37 +174,101 @@ class ExamAttemptNotifier
     return _withSettings(attempt);
   }
 
-  /// Applies the settings this attempt started with: a stable mixed order
-  /// when the student asked for it. Attempts with no saved settings (started
-  /// elsewhere) run with the defaults for their exam kind.
-  Future<ExamAttemptState> _withSettings(ExamAttemptEntity attempt) async {
-    ExamSettings? saved;
+  Future<ExamSettings?> _savedSettings(String attemptId) async {
     try {
-      saved =
-          await ref.read(examSettingsStoreProvider).forAttempt(attempt.attemptId);
+      return await ref.read(examSettingsStoreProvider).forAttempt(attemptId);
     } catch (_) {
-      saved = null;
+      return null;
     }
-    final settings = saved ?? ExamSettings.fullDefaults;
-    if (!settings.shuffle) {
-      return ExamAttemptState(attempt: attempt, settings: settings);
-    }
+  }
+
+  /// Applies the settings this attempt started with. Attempts with no saved
+  /// settings (started elsewhere) use the defaults for their mode. Answers
+  /// already checked in practice come back locked.
+  Future<ExamAttemptState> _withSettings(ExamAttemptEntity attempt) async {
+    final settings = await _savedSettings(attempt.attemptId) ??
+        ExamSettings.defaultsFor(chapter: false, mode: attempt.mode);
     return ExamAttemptState(
-      attempt: ExamAttemptEntity(
-        attemptId: attempt.attemptId,
-        examId: attempt.examId,
-        status: attempt.status,
-        startedAt: attempt.startedAt,
-        expiresAt: attempt.expiresAt,
-        remainingSeconds: attempt.remainingSeconds,
-        totalMarks: attempt.totalMarks,
-        questions: shuffleForAttempt(attempt.questions, attempt.attemptId),
-      ),
+      attempt: attempt,
       settings: settings,
+      answers: {
+        for (final c in attempt.checked.values)
+          if (lockedAnswerValue(c.answer) case final Object v) c.questionId: v,
+      },
     );
   }
 
+  /// Checks the current answer to [questionId] in a practice attempt: shows
+  /// right or wrong, the correct answer and the explanation, and locks it.
+  /// Guests and offline attempts are checked on the device.
+  Future<void> check(String questionId) async {
+    final current = state.valueOrNull;
+    if (current == null ||
+        !current.attempt.isPractice ||
+        current.isChecked(questionId) ||
+        current.checking.contains(questionId)) {
+      return;
+    }
+    final answer = current.answers[questionId];
+    if (answer == null || !_answerValueHasContent(answer)) return;
+
+    state = AsyncData(current.copyWith(
+      checking: {...current.checking, questionId},
+      clearCheckError: true,
+    ));
+
+    ExamCheckResult? result;
+    String? error;
+    if (isLocalAttemptId(current.attempt.attemptId)) {
+      final exam = examPackage(
+        ref.read(downloadStoreProvider),
+        ref.read(streamedExamsProvider),
+        current.attempt.examId,
+      );
+      final question =
+          exam?.questions.where((q) => q.id == questionId).firstOrNull;
+      if (question == null) {
+        error = 'Could not check this answer.';
+      } else {
+        result = OfflineGrader.checkExamAnswer(question, answer);
+      }
+    } else {
+      final res = await ref.read(examRepositoryProvider).checkAnswer(
+            attemptId: current.attempt.attemptId,
+            questionId: questionId,
+            answer: answer,
+          );
+      res.fold((f) => error = f.message, (r) => result = r);
+    }
+
+    final latest = state.valueOrNull ?? current;
+    final checking = {...latest.checking}..remove(questionId);
+    if (result == null) {
+      state = AsyncData(latest.copyWith(
+        checking: checking,
+        checkError: error ?? 'Could not check this answer. Try again.',
+      ));
+      return;
+    }
+    final locked = lockedAnswerValue(result!.answer) ?? answer;
+    state = AsyncData(latest.copyWith(
+      attempt: latest.attempt.copyWith(
+        checked: {...latest.attempt.checked, questionId: result!},
+      ),
+      answers: Map<String, Object>.unmodifiable(
+        {...latest.answers, questionId: locked},
+      ),
+      checking: checking,
+      clearCheckError: true,
+    ));
+  }
+
+  /// A checked practice answer is locked.
+  bool _locked(String questionId) =>
+      state.valueOrNull?.isChecked(questionId) ?? false;
+
   void selectSingleAnswer(String questionId, String answerId) {
+    if (_locked(questionId)) return;
     // Store choice answers as a one-element list so the backend files them as
     // "selected" option IDs (its bare-array shorthand). A bare String is reserved
     // for short_answer text — sending it here made the grader treat the answer as
@@ -185,6 +277,7 @@ class ExamAttemptNotifier
   }
 
   void toggleMultiAnswer(String questionId, String answerId) {
+    if (_locked(questionId)) return;
     final current = state.valueOrNull;
     if (current == null) return;
     final existing = current.answers[questionId];
@@ -204,6 +297,7 @@ class ExamAttemptNotifier
   }
 
   void setShortAnswer(String questionId, String value) {
+    if (_locked(questionId)) return;
     final trimmed = value.trim();
     if (trimmed.isEmpty) {
       _removeAnswer(questionId);
@@ -368,10 +462,14 @@ class ExamAttemptNotifier
     }
 
     final rawAnswers = Map<String, dynamic>.from(current.answers);
+    final attempt = current.attempt;
+    final sat = examForSitting(exam, includeOld: attempt.includeOld);
     final result = OfflineGrader.gradeExam(
-      exam: exam,
-      submission: offlineSubmissionFromRaw(exam.questions, rawAnswers),
+      exam: sat,
+      submission: offlineSubmissionFromRaw(sat.questions, rawAnswers),
       attemptId: localId,
+      mode: attempt.mode,
+      includeOld: attempt.includeOld,
     );
 
     final store = ref.read(offlineAttemptStoreProvider);
@@ -383,7 +481,11 @@ class ExamAttemptNotifier
 
     final isAuthed =
         ref.read(authStateProvider).valueOrNull?.isAuthenticated ?? false;
-    if (isAuthed) {
+    // A practice or trimmed sitting taken offline stays on the device: the
+    // replay starts a normal exam on the server, which would rank it.
+    final replayable = serverAttemptId != null ||
+        (!attempt.isPractice && attempt.includeOld);
+    if (isAuthed && replayable) {
       await store.enqueue(
         PendingSubmission(
           localId: localId,
@@ -460,4 +562,20 @@ bool _answerValueHasContent(Object value) {
   if (value is String) return value.trim().isNotEmpty;
   if (value is List) return value.isNotEmpty;
   return true;
+}
+
+/// A locked answer in the shape the attempt keeps: a list of option ids, or
+/// the short-answer text.
+Object? lockedAnswerValue(Object? raw) {
+  if (raw is String) return raw.trim().isEmpty ? null : raw;
+  if (raw is List) return List<String>.unmodifiable(raw.map((e) => '$e'));
+  if (raw is Map) {
+    final selected = raw['selected'];
+    if (selected is List && selected.isNotEmpty) {
+      return List<String>.unmodifiable(selected.map((e) => '$e'));
+    }
+    final text = raw['text'];
+    if (text is String && text.trim().isNotEmpty) return text;
+  }
+  return null;
 }

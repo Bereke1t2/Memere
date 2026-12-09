@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:fpdart/fpdart.dart';
 
 import '../../../../core/errors/failures.dart';
+import '../../domain/entities/exam_check_entity.dart';
 import '../../domain/entities/exam_answer_payload.dart';
 import '../../domain/entities/exam_attempt_analytics_entity.dart';
 import '../../domain/entities/exam_attempt_entity.dart';
@@ -71,13 +72,38 @@ class ExamRepositoryImpl implements ExamRepository {
   Future<Either<Failure, ExamAttemptEntity>> startExam(
     String examId, {
     int? durationMinutes,
+    ExamMode mode = ExamMode.exam,
+    bool includeOld = true,
+    bool untimed = false,
   }) async {
     try {
       final attempt = await _remoteDataSource.startExam(
         examId,
         durationMinutes: durationMinutes,
+        mode: mode,
+        includeOld: includeOld,
+        untimed: untimed,
       );
       return Right(attempt);
+    } on DioException catch (e) {
+      return Left(ServerFailure.fromDioError(e));
+    } catch (e) {
+      return Left(UnknownFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Failure, ExamCheckResult>> checkAnswer({
+    required String attemptId,
+    required String questionId,
+    required Object answer,
+  }) async {
+    try {
+      return Right(await _remoteDataSource.checkAnswer(
+        attemptId: attemptId,
+        questionId: questionId,
+        answer: answer,
+      ));
     } on DioException catch (e) {
       return Left(ServerFailure.fromDioError(e));
     } catch (e) {

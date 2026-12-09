@@ -17,6 +17,7 @@ import '../../domain/entities/mock_exam_entity.dart';
 import '../providers/exam_attempt_provider.dart';
 import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
+import '../../domain/entities/exam_check_entity.dart';
 import '../providers/exam_settings.dart';
 import 'exam_intro_sheet.dart';
 
@@ -168,6 +169,9 @@ Future<void> startExamById(
   final result = await ref.read(startExamUseCaseProvider)(
     examId,
     durationMinutes: durationMinutes,
+    mode: settings?.mode ?? ExamMode.exam,
+    includeOld: settings?.includeOld ?? true,
+    untimed: !(settings?.timed ?? true),
   );
   if (!context.mounted) return;
   onBusy?.call(false);
@@ -248,6 +252,9 @@ Future<void> _goToLocalExam(
     exam,
     attemptId: localId,
     durationMinutes: durationMinutes,
+    mode: settings?.mode ?? ExamMode.exam,
+    includeOld: settings?.includeOld ?? true,
+    untimed: !(settings?.timed ?? true),
   );
   context.push(
     AppRoutes.examAttemptPath(attemptId: localId, examId: examId),

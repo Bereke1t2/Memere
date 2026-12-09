@@ -1,5 +1,6 @@
 import '../../features/exam/domain/entities/exam_answer_entity.dart';
 import '../../features/exam/domain/entities/exam_attempt_entity.dart';
+import '../../features/exam/domain/entities/exam_check_entity.dart';
 import '../../features/exam/domain/entities/exam_question_entity.dart';
 import '../../features/quiz/domain/entities/quiz_answer_entity.dart';
 import '../../features/quiz/domain/entities/quiz_attempt_entity.dart';
@@ -35,18 +36,55 @@ QuizAttemptEntity buildLocalQuizAttempt(
   );
 }
 
+/// Whether [q] is in the current curriculum (it has a unit tag). Questions
+/// without one are only in the old curriculum.
+bool isNewCurriculum(OfflineQuestion q) =>
+    q.chapter != null && q.chapter!.trim().isNotEmpty;
+
+/// [exam] as the student chose to sit it: without the old-curriculum
+/// questions when [includeOld] is false. The total and the pass mark shrink
+/// in step, like on the server.
+OfflineExam examForSitting(OfflineExam exam, {required bool includeOld}) {
+  if (includeOld) return exam;
+  final kept = exam.questions.where(isNewCurriculum).toList();
+  final total = kept.fold<int>(0, (sum, q) => sum + q.points);
+  final pass = exam.totalMarks > 0 && total != exam.totalMarks
+      ? (exam.passMarks * total / exam.totalMarks).ceil()
+      : exam.passMarks;
+  return OfflineExam(
+    id: exam.id,
+    title: exam.title,
+    subject: exam.subject,
+    grade: exam.grade,
+    durationMinutes: exam.durationMinutes,
+    totalMarks: total,
+    passMarks: pass,
+    questions: kept,
+    downloadedAt: exam.downloadedAt,
+    courseId: exam.courseId,
+    instructions: exam.instructions,
+  );
+}
+
 ExamAttemptEntity buildLocalExamAttempt(
-  OfflineExam exam, {
+  OfflineExam fullExam, {
   required String attemptId,
   DateTime? startedAt,
   int? durationMinutes,
+  ExamMode mode = ExamMode.exam,
+  bool includeOld = true,
+  bool untimed = false,
 }) {
+  final exam = examForSitting(fullExam, includeOld: includeOld);
   final started = startedAt ?? DateTime.now();
   final questions = _sortedByOrder(exam.questions);
   // The timer the student picked, else the exam's own.
   final minutes = durationMinutes ?? exam.durationMinutes;
-  final timed = minutes > 0;
+  final timed = minutes > 0 && !untimed;
   return ExamAttemptEntity(
+    mode: mode,
+    includeOld: includeOld,
+    timed: !untimed,
     attemptId: attemptId,
     examId: exam.id,
     status: ExamAttemptStatus.inProgress,

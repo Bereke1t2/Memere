@@ -1,6 +1,7 @@
 import '../../../../core/network/dio_client.dart';
 import '../../../../core/storage/hive/models/offline_exam.dart';
 import '../../domain/entities/exam_answer_payload.dart';
+import '../../domain/entities/exam_check_entity.dart';
 import '../models/exam_attempt_analytics_model.dart';
 import '../models/exam_attempt_history_model.dart';
 import '../models/exam_attempt_model.dart';
@@ -25,7 +26,20 @@ abstract class ExamRemoteDataSource {
 
   /// [durationMinutes] is the timer the student picked; null keeps the
   /// exam's own duration.
-  Future<ExamAttemptModel> startExam(String examId, {int? durationMinutes});
+  Future<ExamAttemptModel> startExam(
+    String examId, {
+    int? durationMinutes,
+    ExamMode mode = ExamMode.exam,
+    bool includeOld = true,
+    bool untimed = false,
+  });
+
+  /// Checks one answer in a practice attempt. The answer is locked after.
+  Future<ExamCheckResult> checkAnswer({
+    required String attemptId,
+    required String questionId,
+    required Object answer,
+  });
 
   Future<void> saveProgress({
     required String attemptId,
@@ -109,19 +123,44 @@ class ExamRemoteDataSourceImpl implements ExamRemoteDataSource {
   }
 
   @override
-  Future<ExamAttemptModel> startExam(String examId,
-      {int? durationMinutes}) async {
+  Future<ExamAttemptModel> startExam(
+    String examId, {
+    int? durationMinutes,
+    ExamMode mode = ExamMode.exam,
+    bool includeOld = true,
+    bool untimed = false,
+  }) async {
     final response = await _client.post<Map<String, dynamic>>(
       '/mock-exams/$examId/start',
-      data: durationMinutes == null
-          ? null
-          : <String, dynamic>{'duration_minutes': durationMinutes},
+      data: <String, dynamic>{
+        if (durationMinutes != null) 'duration_minutes': durationMinutes,
+        if (mode != ExamMode.exam) 'mode': mode.wire,
+        if (!includeOld) 'include_old': false,
+        if (untimed) 'untimed': true,
+      },
     );
     final data = response.data;
     if (data == null) {
       throw const FormatException('Missing exam attempt response body');
     }
     return ExamAttemptModel.fromJson(_unwrapMap(data));
+  }
+
+  @override
+  Future<ExamCheckResult> checkAnswer({
+    required String attemptId,
+    required String questionId,
+    required Object answer,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/exam-attempts/$attemptId/check',
+      data: {'question_id': questionId, 'answer': answer},
+    );
+    final data = response.data;
+    if (data == null) {
+      throw const FormatException('Missing check response body');
+    }
+    return ExamCheckResult.fromJson(_unwrapMap(data));
   }
 
   @override
