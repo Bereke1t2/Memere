@@ -63,6 +63,10 @@ type Deps struct {
 	// INTERNAL_JOB_TOKEN, leaves those routes unregistered (local dev drives the
 	// sweeps with in-process tickers instead).
 	Jobs *JobsHandler
+
+	// SystemUsage serves the admin usage & limits page (Postgres, Redis, object
+	// storage and API traffic). Nil leaves its route unregistered.
+	SystemUsage *SystemUsageHandler
 }
 
 // NewRouter assembles the Gin engine: the global middleware stack (in order),
@@ -100,6 +104,7 @@ func NewRouter(deps Deps) *gin.Engine {
 	r.Use(middleware.Tracing())
 	r.Use(middleware.Logger())
 	r.Use(middleware.Metrics())
+	r.Use(middleware.Traffic(middleware.DefaultTraffic))
 	r.Use(middleware.BodyLimit(deps.Config.Security.BodyLimitBytes))
 	r.Use(middleware.CORS(deps.Config.HTTP.CORSAllowedOrigins, deps.Config.App.IsProduction()))
 	r.Use(middleware.RateLimit(deps.Cache, deps.Config.HTTP.RateLimitRPM))
@@ -108,7 +113,6 @@ func NewRouter(deps Deps) *gin.Engine {
 	r.GET("/healthz", healthHandler(deps.DB, deps.Cache))
 	r.GET("/readyz", readyzHandler(deps.DB, deps.Cache))
 	r.GET("/health", healthHandler(deps.DB, deps.Cache)) // legacy alias kept for backwards compat
-	r.GET("/health/system", systemStatsHandler(deps.DB, deps.Cache))
 	r.GET("/version", versionHandler())
 
 	// Internal job endpoints for an external scheduler (Cloud Scheduler) to drive
@@ -429,6 +433,12 @@ func NewRouter(deps Deps) *gin.Engine {
 			adminGroup.DELETE("/announcements/:id", deps.Admin.DeleteAnnouncement)
 
 			adminGroup.GET("/analytics/overview", deps.Admin.Overview)
+			// Server internals (memory, goroutines, pools) are admin-only: they
+			// help an attacker time or size a load attack.
+			adminGroup.GET("/system/stats", systemStatsHandler(deps.DB, deps.Cache))
+			if deps.SystemUsage != nil {
+				adminGroup.GET("/system/usage", deps.SystemUsage.Get)
+			}
 			adminGroup.GET("/analytics/revenue", deps.Admin.RevenueBreakdown)
 			adminGroup.GET("/analytics/engagement", deps.Admin.GetEngagementStats)
 		}

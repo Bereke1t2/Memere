@@ -68,7 +68,7 @@ export default function (data) {
     mockExamsP.add(res.timings.duration);
     handle(res);
   } else {
-    const res = http.get(`${BASE_URL}/health/system`, { headers });
+    const res = http.get(`${BASE_URL}/health`, { headers });
     systemStatsP.add(res.timings.duration);
     handle(res);
   }

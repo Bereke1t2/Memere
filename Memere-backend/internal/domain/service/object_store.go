@@ -48,3 +48,25 @@ type SizedUploader interface {
 type PrefixDeleter interface {
 	DeletePrefix(ctx context.Context, prefix string) error
 }
+
+// StorageUsage is how much the object store holds, in total and per top-level
+// folder (the first path segment of each key, e.g. "hls" or "question-images").
+type StorageUsage struct {
+	TotalBytes   int64
+	TotalObjects int64
+	Prefixes     []PrefixUsage
+}
+
+// PrefixUsage is the size of one top-level folder in the store.
+type PrefixUsage struct {
+	Prefix  string
+	Bytes   int64
+	Objects int64
+}
+
+// UsageReporter is an OPTIONAL ObjectStore capability: report the bytes stored.
+// It lists the whole bucket, so callers should cache the result. The admin
+// usage page type-asserts the store to it and shows "not available" otherwise.
+type UsageReporter interface {
+	Usage(ctx context.Context) (StorageUsage, error)
+}

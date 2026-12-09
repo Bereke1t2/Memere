@@ -151,3 +151,34 @@ func TestNewRouter_RegistersPhase4PaymentRoutes(t *testing.T) {
 		}
 	}
 }
+
+// TestNewRouter_SystemStatsAreAdminOnly checks the server stats moved under the
+// admin group (requireAuth + adminOnly) and the old public path is gone.
+func TestNewRouter_SystemStatsAreAdminOnly(t *testing.T) {
+	deps := Deps{
+		Config:      &config.Config{},
+		JWT:         jwt.NewManager("test-secret", time.Minute, time.Hour, "memere-test"),
+		Auth:        &AuthHandler{},
+		Courses:     &CourseHandler{},
+		Quizzes:     &QuizHandler{},
+		Exams:       &ExamHandler{},
+		Analytics:   &AnalyticsHandler{},
+		Admin:       &AdminHandler{},
+		SystemUsage: &SystemUsageHandler{},
+	}
+
+	r := NewRouter(deps)
+
+	routes := map[string]bool{}
+	for _, route := range r.Routes() {
+		routes[route.Method+" "+route.Path] = true
+	}
+	if routes["GET /health/system"] {
+		t.Error("GET /health/system is still public")
+	}
+	for _, want := range []string{"GET /api/v1/admin/system/stats", "GET /api/v1/admin/system/usage"} {
+		if !routes[want] {
+			t.Errorf("route not registered: %s", want)
+		}
+	}
+}

@@ -30,6 +30,7 @@ type Config struct {
 	Security      SecurityConfig
 	Notifications NotificationConfig
 	Jobs          JobsConfig
+	Limits        LimitsConfig
 
 	// Reserved for later phases (not required to boot in Phase 1).
 	AWS      AWSConfig
@@ -385,6 +386,29 @@ type NotificationConfig struct {
 // a secret and give the same value to the Scheduler job's header.
 type JobsConfig struct {
 	InternalToken string `envconfig:"INTERNAL_JOB_TOKEN" default:""`
+}
+
+// LimitsConfig holds the plan limits the admin usage page compares usage
+// against. The providers do not report their plan limits through the
+// connections the app already has, so they are set here. 0 means "unknown",
+// and the page then shows usage without a limit bar.
+//
+//   - DBStorageLimitMB: the Neon plan's storage cap (free plan: 512 MB).
+//   - NeonAPIKey / NeonProjectID: optional. When both are set, the page also
+//     reads the project's storage, compute and transfer use for this billing
+//     period from the Neon API. Use a read-only (project-scoped) key.
+//   - NeonComputeHoursLimit: compute (CU) hours per month on the Neon plan.
+//   - RedisMemoryLimitMB: used when Redis INFO does not report maxmemory.
+//   - RedisMonthlyCommandLimit: command cap per month (Upstash plans bill by it).
+//   - StorageLimitGB: object storage cap or free tier (B2: first 10 GB free).
+type LimitsConfig struct {
+	DBStorageLimitMB         int64   `envconfig:"DB_STORAGE_LIMIT_MB" default:"512"`
+	NeonAPIKey               string  `envconfig:"NEON_API_KEY" default:""`
+	NeonProjectID            string  `envconfig:"NEON_PROJECT_ID" default:""`
+	NeonComputeHoursLimit    float64 `envconfig:"NEON_COMPUTE_HOURS_LIMIT" default:"0"`
+	RedisMemoryLimitMB       int64   `envconfig:"REDIS_MEMORY_LIMIT_MB" default:"0"`
+	RedisMonthlyCommandLimit int64   `envconfig:"REDIS_MONTHLY_COMMAND_LIMIT" default:"0"`
+	StorageLimitGB           float64 `envconfig:"STORAGE_LIMIT_GB" default:"10"`
 }
 
 // ObservabilityConfig groups Phase 6 telemetry settings.

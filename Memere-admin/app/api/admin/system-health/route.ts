@@ -1,8 +1,10 @@
-import { env } from "@/lib/env";
 import { getRouteAdminSession } from "@/lib/auth/session";
+import { apiFetch } from "@/lib/api/server";
+import { ApiError, friendlyMessage } from "@/lib/api/errors";
 
 export const dynamic = "force-dynamic";
 
+// Proxies the backend's admin-only server stats with the admin's own token.
 export async function GET() {
   const session = await getRouteAdminSession();
   if (!session) {
@@ -10,24 +12,12 @@ export async function GET() {
   }
 
   try {
-    const res = await fetch(`${env.API_BASE_URL}/health/system`, {
-      cache: "no-store",
-    });
-
-    if (!res.ok) {
-      return Response.json(
-        { message: `Backend returned status ${res.status}` },
-        { status: res.status }
-      );
-    }
-
-    const data = await res.json();
-    return Response.json(data);
+    return Response.json(await apiFetch("/admin/system/stats"));
   } catch (err: unknown) {
+    if (err instanceof ApiError) {
+      return Response.json({ message: friendlyMessage(err) }, { status: err.status });
+    }
     const message = err instanceof Error ? err.message : "Failed to fetch system metrics";
-    return Response.json(
-      { message },
-      { status: 502 }
-    );
+    return Response.json({ message }, { status: 502 });
   }
 }
