@@ -25,8 +25,10 @@ type Exam struct {
 	Chapter *string
 	// Year is the exam's year in the Ethiopian calendar (2018 for "2018 E.C."),
 	// used to list past entrance exams by year. Nil when not known.
-	Year      *int
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt *time.Time
+	Year *int
+	// QuestionCount is how many questions the exam holds. Filled on reads.
+	QuestionCount int
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DeletedAt     *time.Time
 }
