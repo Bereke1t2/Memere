@@ -27,6 +27,7 @@ func Connect(ctx context.Context, cfg *config.Config) (*redis.Client, error) {
 	}
 
 	client := redis.NewClient(opts)
+	client.AddHook(commandCounter{})
 
 	if err := client.Ping(ctx).Err(); err != nil {
 		client.Close()

@@ -51,3 +51,16 @@ services:
         value: "1"
       - key: TRANSCODE_WORKER_ENABLED
         value: "true"
+      # Plan limits shown on the admin System Health page (0 = unknown).
+      - key: DB_STORAGE_LIMIT_MB
+        value: "512"
+      - key: STORAGE_LIMIT_GB
+        value: "10"
+      - key: NEON_API_KEY
+        sync: false
+      - key: NEON_PROJECT_ID
+        sync: false
+      - key: NEON_COMPUTE_HOURS_LIMIT
+        sync: false
+      - key: REDIS_MONTHLY_COMMAND_LIMIT
+        sync: false

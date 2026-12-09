@@ -551,6 +551,8 @@ func buildApp(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, redis
 		Media:       mediaHandler,
 		GoogleOAuth: googleOAuthHandler,
 		Jobs:        jobsHandler,
+
+		SystemUsage: delivery_http.NewSystemUsageHandler(cfg, pool, redisClient, store),
 	})
 
 	// Transcode worker consumes the in-proc queue and runs FFmpeg. Constructed

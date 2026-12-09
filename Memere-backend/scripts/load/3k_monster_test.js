@@ -41,7 +41,7 @@ export default function () {
     courseListP.add(res.timings.duration);
     handle(res);
   } else if (roll < 0.85) {
-    const res = http.get(`${BASE_URL}/health/system`, { headers });
+    const res = http.get(`${BASE_URL}/health`, { headers });
     systemStatsP.add(res.timings.duration);
     handle(res);
   } else {

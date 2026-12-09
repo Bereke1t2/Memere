@@ -5,7 +5,7 @@
  *   - 50% GET /api/v1/courses       (Course catalog - cache hit/miss)
  *   - 25% GET /api/v1/courses/:id   (Course details)
  *   - 15% GET /api/v1/mock-exams    (Exams catalog)
- *   - 10% GET /health/system        (Real-time server stats)
+ *   - 10% GET /health               (liveness probe; server stats are admin-only now)
  *
  * Usage:
  *   # Quick run with 20 concurrent users for 30 seconds:
@@ -86,7 +86,7 @@ export default function (data) {
 
   } else {
     // 4. Live System Diagnostics Probe
-    const res = http.get(`${BASE_URL}/health/system`, { headers });
+    const res = http.get(`${BASE_URL}/health`, { headers });
     systemStatsP.add(res.timings.duration);
     handleResponse(res);
   }

@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -207,4 +209,55 @@ func (s *S3Store) DeletePrefix(ctx context.Context, prefix string) error {
 		}
 	}
 	return nil
+}
+
+var _ service.UsageReporter = (*S3Store)(nil)
+
+// Usage lists every object in the bucket and sums the sizes, grouped by the
+// first path segment. One list call returns up to 1000 keys, so this is cheap
+// for a small bucket, but it is still a full scan: callers cache the result.
+func (s *S3Store) Usage(ctx context.Context) (service.StorageUsage, error) {
+	paginator := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
+		Bucket: &s.bucket,
+	})
+	byPrefix := map[string]*service.PrefixUsage{}
+	var usage service.StorageUsage
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return service.StorageUsage{}, fmt.Errorf("storage: list bucket: %w", err)
+		}
+		for _, obj := range page.Contents {
+			if obj.Key == nil {
+				continue
+			}
+			size := aws.ToInt64(obj.Size)
+			usage.TotalBytes += size
+			usage.TotalObjects++
+			name := topPrefix(*obj.Key)
+			p, ok := byPrefix[name]
+			if !ok {
+				p = &service.PrefixUsage{Prefix: name}
+				byPrefix[name] = p
+			}
+			p.Bytes += size
+			p.Objects++
+		}
+	}
+	for _, p := range byPrefix {
+		usage.Prefixes = append(usage.Prefixes, *p)
+	}
+	sort.Slice(usage.Prefixes, func(i, j int) bool {
+		return usage.Prefixes[i].Bytes > usage.Prefixes[j].Bytes
+	})
+	return usage, nil
+}
+
+// topPrefix returns the first path segment of key, or "(root)" for a key that
+// sits at the top of the bucket.
+func topPrefix(key string) string {
+	if i := strings.IndexByte(key, '/'); i > 0 {
+		return key[:i]
+	}
+	return "(root)"
 }
