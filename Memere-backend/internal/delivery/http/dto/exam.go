@@ -23,6 +23,9 @@ type CreateExamRequest struct {
 	DurationMinutes int        `json:"duration_minutes"`
 	PassMarks       int        `json:"pass_marks"`
 	Instructions    *string    `json:"instructions"`
+	// Year is the Ethiopian-calendar exam year. Omit it to guess from the
+	// title; 0 leaves it unset.
+	Year *int `json:"year"`
 }
 
 // UpdateExamRequest is the body of PUT /exams/:id.
@@ -33,6 +36,8 @@ type UpdateExamRequest struct {
 	DurationMinutes *int    `json:"duration_minutes"`
 	PassMarks       *int    `json:"pass_marks"`
 	Instructions    *string `json:"instructions"`
+	// Year sets the Ethiopian-calendar exam year; 0 clears it.
+	Year *int `json:"year"`
 }
 
 // AddExamQuestionRequest is the body of POST /exams/:id/questions. It can reference
@@ -68,7 +73,9 @@ type ExamResponse struct {
 	Instructions    *string    `json:"instructions"`
 	IsPublished     bool       `json:"is_published"`
 	// Chapter is set only on an automatic chapter exam.
-	Chapter   *string   `json:"chapter,omitempty"`
+	Chapter *string `json:"chapter,omitempty"`
+	// Year is the Ethiopian-calendar exam year, null when not known.
+	Year      *int      `json:"year"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -87,6 +94,7 @@ func NewExamResponse(e *entity.Exam) ExamResponse {
 		Instructions:    e.Instructions,
 		IsPublished:     e.IsPublished,
 		Chapter:         e.Chapter,
+		Year:            e.Year,
 		CreatedAt:       e.CreatedAt,
 		UpdatedAt:       e.UpdatedAt,
 	}

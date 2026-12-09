@@ -74,6 +74,7 @@ func (h *ExamHandler) CreateExam(c *gin.Context) {
 		DurationMinutes: req.DurationMinutes,
 		PassMarks:       req.PassMarks,
 		Instructions:    req.Instructions,
+		Year:            req.Year,
 	})
 	if err != nil {
 		respondError(c, err)
@@ -156,6 +157,7 @@ func (h *ExamHandler) UpdateExam(c *gin.Context) {
 		DurationMinutes: req.DurationMinutes,
 		PassMarks:       req.PassMarks,
 		Instructions:    req.Instructions,
+		Year:            req.Year,
 	})
 	if err != nil {
 		respondError(c, err)
@@ -416,6 +418,7 @@ func (h *ExamHandler) CreateStandaloneExam(c *gin.Context) {
 		DurationMinutes: req.DurationMinutes,
 		PassMarks:       req.PassMarks,
 		Instructions:    req.Instructions,
+		Year:            req.Year,
 	})
 	if err != nil {
 		respondError(c, err)
