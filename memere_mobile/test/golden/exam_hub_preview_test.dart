@@ -9,6 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memere_mobile/features/auth/presentation/providers/auth_state_provider.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_attempt_history_entity.dart';
+import 'package:memere_mobile/features/exam/domain/entities/exam_answer_entity.dart';
+import 'package:memere_mobile/features/exam/domain/entities/exam_check_entity.dart';
+import 'package:memere_mobile/features/exam/domain/entities/exam_question_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_subject_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/mock_exam_entity.dart';
 import 'package:memere_mobile/features/exam/presentation/providers/exam_hub_providers.dart';
@@ -21,6 +24,7 @@ import 'package:memere_mobile/core/storage/hive/models/downloaded_item.dart';
 import 'package:memere_mobile/features/exam/presentation/providers/exam_download_provider.dart';
 import 'package:memere_mobile/features/exam/presentation/providers/exam_settings.dart';
 import 'package:memere_mobile/features/exam/presentation/widgets/exam_intro_sheet.dart';
+import 'package:memere_mobile/features/exam/presentation/widgets/exam_question_card.dart';
 
 class _NoDownloads extends DownloadedExamsNotifier {
   @override
@@ -83,8 +87,9 @@ void main() {
     WidgetTester tester,
     String name,
     Widget screen,
-    List<Override> overrides,
-  ) async {
+    List<Override> overrides, {
+    String? tap,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(400, 860));
     await tester.pumpWidget(
       ProviderScope(
@@ -97,6 +102,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    if (tap != null) {
+      await tester.tap(find.text(tap));
+      await tester.pumpAndSettle();
+    }
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('previews/$name.png'),
@@ -162,6 +171,32 @@ void main() {
       ),
       myAllExamAttemptsProvider.overrideWith((ref) async => attempts),
     ]);
+  });
+
+  testWidgets('subject chapters by grade', (tester) async {
+    MockExamEntity unit(int grade, int n, String name) => _exam(
+          'g$grade-u$n',
+          'Biology',
+          chapter: 'Grade $grade Unit $n: $name',
+        );
+    await shoot(tester, 'subject_chapters_grades', const SubjectExamsScreen(subject: 'Biology'), [
+      subjectExamsProvider('Biology').overrideWith(
+        (ref) async => SubjectExams(
+          chapters: [
+            unit(9, 1, 'Introduction to Biology'),
+            unit(9, 2, 'Cell Biology'),
+            unit(10, 1, 'Plant Biology'),
+            unit(10, 2, 'Biotechnology'),
+            unit(11, 1, 'Biochemical Molecules'),
+            unit(12, 1, 'Microorganisms'),
+            unit(12, 2, 'Ecology'),
+            unit(12, 3, 'Genetics'),
+          ],
+          fullMocks: const [],
+        ),
+      ),
+      myAllExamAttemptsProvider.overrideWith((ref) async => attempts),
+    ], tap: 'Grade 12');
   });
 
   MockExamEntity full(String id, String subject, int year, String title) => MockExamEntity(
@@ -241,6 +276,7 @@ void main() {
         'The national entrance exam as it was given. Each question is worth one mark. Choose the best answer.',
     year: 2018,
     questionCount: 100,
+    oldQuestionCount: 22,
   );
 
   Widget sheet({required bool customizing}) => Scaffold(
@@ -281,4 +317,51 @@ void main() {
   testWidgets('exam customize', (tester) async {
     await shoot(tester, 'exam_customize', sheet(customizing: true), sheetOverrides);
   });
+
+  testWidgets('practice check', (tester) async {
+    await shoot(
+      tester,
+      'practice_check',
+      const Scaffold(
+        backgroundColor: AppColors.bgPrimary,
+        body: SingleChildScrollView(
+          padding: EdgeInsets.all(18),
+          child: ExamQuestionCard(
+            question: ExamQuestionEntity(
+              questionId: 'q1',
+              text: 'Which organelle is the main site of ATP production in a cell?',
+              type: ExamQuestionType.multipleChoice,
+              marks: 1,
+              topic: 'Cell biology',
+              chapter: 'Grade 11 Unit 2: The cell',
+              answers: [
+                ExamAnswerEntity(id: 'a', text: 'Ribosome', orderIndex: 0),
+                ExamAnswerEntity(id: 'b', text: 'Mitochondrion', orderIndex: 1),
+                ExamAnswerEntity(id: 'c', text: 'Golgi body', orderIndex: 2),
+                ExamAnswerEntity(id: 'd', text: 'Lysosome', orderIndex: 3),
+              ],
+            ),
+            selectedAnswer: ['a'],
+            onSingleAnswerSelected: _noAnswer,
+            onMultiAnswerToggled: _noAnswer,
+            onShortAnswerChanged: _noText,
+            showUnit: true,
+            check: ExamCheckResult(
+              questionId: 'q1',
+              correct: false,
+              answer: ['a'],
+              correctAnswerIds: ['b'],
+              explanation:
+                  'Mitochondria make most of the cell\'s ATP through cellular '
+                  'respiration. Ribosomes build proteins.',
+            ),
+          ),
+        ),
+      ),
+      const [],
+    );
+  });
 }
+
+void _noAnswer(String _, String __) {}
+void _noText(String _, String __) {}
