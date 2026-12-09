@@ -16,6 +16,16 @@ import 'package:memere_mobile/features/exam/presentation/providers/exam_provider
 import 'package:memere_mobile/features/exam/presentation/screens/mock_exam_catalog_screen.dart';
 import 'package:memere_mobile/features/exam/presentation/screens/subject_exams_screen.dart';
 import 'package:memere_mobile/features/exam/presentation/screens/year_exams_screen.dart';
+import 'package:memere_mobile/core/constants/app_colors.dart';
+import 'package:memere_mobile/core/storage/hive/models/downloaded_item.dart';
+import 'package:memere_mobile/features/exam/presentation/providers/exam_download_provider.dart';
+import 'package:memere_mobile/features/exam/presentation/providers/exam_settings.dart';
+import 'package:memere_mobile/features/exam/presentation/widgets/exam_intro_sheet.dart';
+
+class _NoDownloads extends DownloadedExamsNotifier {
+  @override
+  Future<List<DownloadedItem>> build() async => const [];
+}
 
 class _GuestAuth extends AuthStateNotifier {
   @override
@@ -216,5 +226,59 @@ void main() {
         (ref) async => groupExamsByYear(yearExams).first.exams,
       ),
     ]);
+  });
+
+  const introExam = MockExamEntity(
+    id: 'bio-2018',
+    title: 'Biology EUEE 2018 E.C.',
+    subject: 'Biology',
+    grade: 12,
+    durationMinutes: 150,
+    totalMarks: 100,
+    passMarks: 50,
+    isPublished: true,
+    instructions:
+        'The national entrance exam as it was given. Each question is worth one mark. Choose the best answer.',
+    year: 2018,
+    questionCount: 100,
+  );
+
+  Widget sheet({required bool customizing}) => Scaffold(
+        backgroundColor: AppColors.bgPrimary,
+        body: Align(
+          alignment: Alignment.bottomCenter,
+          child: Material(
+            color: AppColors.bgSecondary,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            child: ExamIntroSheet(
+              exam: introExam,
+              initialSettings: ExamSettings.fullDefaults,
+              startCustomizing: customizing,
+            ),
+          ),
+        ),
+      );
+
+  final sheetOverrides = <Override>[
+    downloadedExamsProvider.overrideWith(_NoDownloads.new),
+    examAttemptsByExamProvider('bio-2018').overrideWith(
+      (ref) async => [
+        ExamAttemptHistoryEntity(
+          attemptId: 'b1',
+          examId: 'bio-2018',
+          status: 'graded',
+          percentage: 78,
+          startedAt: DateTime(2026, 11, 1),
+        ),
+      ],
+    ),
+  ];
+
+  testWidgets('exam intro', (tester) async {
+    await shoot(tester, 'exam_intro', sheet(customizing: false), sheetOverrides);
+  });
+
+  testWidgets('exam customize', (tester) async {
+    await shoot(tester, 'exam_customize', sheet(customizing: true), sheetOverrides);
   });
 }
