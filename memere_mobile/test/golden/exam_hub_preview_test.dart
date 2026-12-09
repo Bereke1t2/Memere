@@ -15,6 +15,7 @@ import 'package:memere_mobile/features/exam/presentation/providers/exam_hub_prov
 import 'package:memere_mobile/features/exam/presentation/providers/exam_providers.dart';
 import 'package:memere_mobile/features/exam/presentation/screens/mock_exam_catalog_screen.dart';
 import 'package:memere_mobile/features/exam/presentation/screens/subject_exams_screen.dart';
+import 'package:memere_mobile/features/exam/presentation/screens/year_exams_screen.dart';
 
 class _GuestAuth extends AuthStateNotifier {
   @override
@@ -150,6 +151,70 @@ void main() {
         ),
       ),
       myAllExamAttemptsProvider.overrideWith((ref) async => attempts),
+    ]);
+  });
+
+  MockExamEntity full(String id, String subject, int year, String title) => MockExamEntity(
+        id: id,
+        title: title,
+        subject: subject,
+        grade: 12,
+        durationMinutes: 180,
+        totalMarks: 100,
+        passMarks: 50,
+        isPublished: true,
+        year: year,
+      );
+
+  final yearExams = [
+    full('bio-18', 'Biology', 2018, '2018 Biology First Round ESSLCE Online Exam'),
+    full('chem-18', 'Chemistry', 2018, 'Chemistry EUEE 2018 E.C.'),
+    full('m18-1', 'Mathematics', 2018, 'Mathematics EUEE 2018 E.C. — Round 1'),
+    full('m18-3', 'Mathematics', 2018, 'Mathematics EUEE 2018 E.C. — Round 3'),
+    full('phy-18', 'Physics', 2018, 'Physics EUEE 2018 E.C.'),
+    full('eng-16', 'English', 2016, 'ESSLCE English 2016 E.C. / 2024 G.C.'),
+    full('his-16', 'History', 2016, 'History 2016 E.C. / 2024 G.C.'),
+    full('m16', 'Mathematics', 2016, 'Mathematics EUEE 2016 E.C.'),
+    full('m15-ns', 'Mathematics', 2015, 'Mathematics EUEE 2015 E.C. — Natural Science'),
+    full('m15-ss', 'Mathematics', 2015, 'Mathematics EUEE 2015 E.C. — Social Science'),
+    full('geo-15', 'Geography', 2015, 'Geography EUEE 2015 E.C.'),
+    full('m14', 'Mathematics', 2014, 'Mathematics EUEE 2014 E.C.'),
+  ];
+  final yearAttempts = [
+    ExamAttemptHistoryEntity(
+      attemptId: 'y1',
+      examId: 'm18-1',
+      status: 'graded',
+      percentage: 72,
+      startedAt: DateTime(2026, 11, 1),
+    ),
+    ExamAttemptHistoryEntity(
+      attemptId: 'y2',
+      examId: 'bio-18',
+      status: 'graded',
+      percentage: 38,
+      startedAt: DateTime(2026, 11, 2),
+    ),
+  ];
+
+  testWidgets('exam hub years', (tester) async {
+    await shoot(tester, 'exam_hub_years', const MockExamCatalogScreen(), [
+      authStateProvider.overrideWith(_GuestAuth.new),
+      examHubViewProvider.overrideWith((ref) => ExamHubView.years),
+      examSubjectsProvider.overrideWith((ref) async => const []),
+      continueExamProvider.overrideWith((ref) async => null),
+      myAllExamAttemptsProvider.overrideWith((ref) async => yearAttempts),
+      examYearsProvider.overrideWith((ref) async => groupExamsByYear(yearExams)),
+    ]);
+  });
+
+  testWidgets('year exams', (tester) async {
+    await shoot(tester, 'year_exams', const YearExamsScreen(year: 2018), [
+      authStateProvider.overrideWith(_GuestAuth.new),
+      myAllExamAttemptsProvider.overrideWith((ref) async => yearAttempts),
+      yearExamsProvider(2018).overrideWith(
+        (ref) async => groupExamsByYear(yearExams).first.exams,
+      ),
     ]);
   });
 }
