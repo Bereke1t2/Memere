@@ -51,6 +51,7 @@ export function CreateExamDialog({
   const [duration, setDuration] = useState(120);
   const [passMarks, setPassMarks] = useState(50);
   const [instructions, setInstructions] = useState("");
+  const [year, setYear] = useState("");
   const [courseId, setCourseId] = useState<string>(canCreateStandalone ? "none" : "");
   const router = useRouter();
 
@@ -78,10 +79,13 @@ export function CreateExamDialog({
         pass_marks: passMarks,
         instructions: instructions.trim() || null,
         course_id: courseId && courseId !== "none" ? courseId : null,
+        // Empty lets the server read the year from the title ("... 2015 E.C.").
+        ...(year.trim() ? { year: Number(year) } : {}),
       });
       toast.success("Exam created. Add its questions next.");
       setOpen(false);
       setTitle("");
+      setYear("");
       router.push(`/exams/${exam.id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create exam.");
@@ -141,6 +145,23 @@ export function CreateExamDialog({
                   onChange={(e) => setGrade(Number(e.target.value))}
                 />
               </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="ne-year">Exam year, E.C. (optional)</Label>
+              <Input
+                id="ne-year"
+                type="number"
+                min="1950"
+                max="2100"
+                placeholder="e.g. 2018"
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Students can find past entrance exams by year. Leave empty if the title already says it, like
+                &ldquo;2015 E.C.&rdquo;.
+              </p>
             </div>
 
             <div className="grid gap-1.5">

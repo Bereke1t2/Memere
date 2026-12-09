@@ -227,6 +227,9 @@ export const ExamSchema = z.object({
   // Set only on an automatic chapter exam, which the platform builds from the
   // chapter-tagged questions of a subject's published exams.
   chapter: z.string().optional().nullable(),
+  // Ethiopian-calendar exam year (2018 for "2018 E.C."), used by the app's
+  // "exams by year" list. Null when not set.
+  year: z.number().optional().nullable(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -246,6 +249,13 @@ export const CreateExamInputSchema = z.object({
   duration_minutes: z.number().min(1).optional(),
   pass_marks: z.number().min(0).optional(),
   instructions: z.string().max(5000).optional().nullable(),
+  // Ethiopian-calendar year. Omit on create to let the server read it from a
+  // title like "... 2015 E.C."; 0 clears it.
+  year: z
+    .number()
+    .int()
+    .refine((y) => y === 0 || (y >= 1950 && y <= 2100), "Year must be between 1950 and 2100 (E.C.)")
+    .optional(),
 });
 export type CreateExamInput = z.infer<typeof CreateExamInputSchema>;
 

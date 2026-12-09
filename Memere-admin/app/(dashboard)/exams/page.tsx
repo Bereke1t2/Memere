@@ -80,6 +80,11 @@ export default async function ExamsPage() {
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     {exam.subject && <span>{exam.subject}</span>}
                     {exam.grade != null && <span>{formatGrade(exam.grade)}</span>}
+                    {!exam.chapter && (
+                      <span className={exam.year ? undefined : "text-amber-600 dark:text-amber-400"}>
+                        {exam.year ? `${exam.year} E.C.` : "No year"}
+                      </span>
+                    )}
                     {exam.duration_minutes != null && <span>{exam.duration_minutes}m</span>}
                     <span>
                       {exam.pass_marks ?? 0}/{exam.total_marks ?? 0} to pass
