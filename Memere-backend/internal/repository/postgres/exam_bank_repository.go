@@ -74,6 +74,9 @@ func (r *ExamRepo) ListChapterExams(ctx context.Context, g repository.ChapterGro
 	for i, row := range rows {
 		out[i] = examFromRow(row)
 	}
+	if err := fillExamYears(ctx, connFor(ctx, r.pool), out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 

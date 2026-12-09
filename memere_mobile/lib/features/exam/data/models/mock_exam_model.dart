@@ -14,6 +14,7 @@ class MockExamModel extends MockExamEntity {
     super.instructions,
     required super.isPublished,
     super.chapter,
+    super.year,
     super.createdAt,
     super.updatedAt,
   });
@@ -31,6 +32,7 @@ class MockExamModel extends MockExamEntity {
       instructions: examNullableString(json['instructions']),
       isPublished: examBoolValue(json['is_published']),
       chapter: examNullableString(json['chapter']),
+      year: examNullableInt(json['year']),
       createdAt: examDateValue(json['created_at']),
       updatedAt: examDateValue(json['updated_at']),
     );
@@ -48,6 +50,7 @@ class MockExamModel extends MockExamEntity {
         'instructions': instructions,
         'is_published': isPublished,
         'chapter': chapter,
+        'year': year,
         'created_at': createdAt?.toIso8601String(),
         'updated_at': updatedAt?.toIso8601String(),
       };

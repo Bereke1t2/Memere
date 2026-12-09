@@ -11,6 +11,7 @@ class MockExamEntity {
     this.instructions,
     required this.isPublished,
     this.chapter,
+    this.year,
     this.createdAt,
     this.updatedAt,
   });
@@ -29,6 +30,10 @@ class MockExamEntity {
   /// Set only on an automatic chapter exam: the platform builds one per
   /// chapter from the chapter-tagged questions of a subject's published exams.
   final String? chapter;
+
+  /// The exam year in the Ethiopian calendar (2018 for "2018 E.C."), set on
+  /// past entrance exams. Null when not known.
+  final int? year;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 

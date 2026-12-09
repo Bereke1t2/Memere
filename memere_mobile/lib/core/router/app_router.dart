@@ -17,6 +17,7 @@ import '../../features/exam/presentation/screens/exam_attempt_screen.dart';
 import '../../features/exam/presentation/screens/exam_result_screen.dart';
 import '../../features/exam/presentation/screens/mock_exam_catalog_screen.dart';
 import '../../features/exam/presentation/screens/subject_exams_screen.dart';
+import '../../features/exam/presentation/screens/year_exams_screen.dart';
 import '../../features/payment/presentation/screens/payment_result_screen.dart';
 import '../../features/payment/presentation/screens/payment_webview_screen.dart';
 import '../../features/payment/presentation/screens/purchase_history_screen.dart';
@@ -45,6 +46,7 @@ abstract class AppRoutes {
   static const quizResult = '/quiz-attempts/:attemptId/result';
   static const mockExams = '/mock-exams';
   static const subjectExams = '/mock-exams/subject/:subject';
+  static const yearExams = '/mock-exams/year/:year';
   static const examAttempt = '/exam-attempts/:attemptId';
   static const examResult = '/exam-attempts/:attemptId/results';
   static const examAnalytics = '/exam-attempts/:attemptId/analytics';
@@ -87,6 +89,8 @@ abstract class AppRoutes {
 
   static String subjectExamsPath(String subject) =>
       '/mock-exams/subject/${Uri.encodeComponent(subject)}';
+
+  static String yearExamsPath(int year) => '/mock-exams/year/$year';
 
   static String examAttemptPath({
     required String attemptId,
@@ -270,6 +274,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     path: 'subject/:subject',
                     builder: (_, state) => SubjectExamsScreen(
                       subject: state.pathParameters['subject'] ?? '',
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'year/:year',
+                    builder: (_, state) => YearExamsScreen(
+                      year:
+                          int.tryParse(state.pathParameters['year'] ?? '') ?? 0,
                     ),
                   ),
                 ],

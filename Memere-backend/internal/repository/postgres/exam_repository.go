@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Bereke1t2/Memere/memere-backend/internal/domain/entity"
@@ -49,7 +50,12 @@ func (r *ExamRepo) Create(ctx context.Context, e *entity.Exam) error {
 		}
 		return apperror.Internal(err)
 	}
+	year := e.Year
 	*e = *examFromRow(row)
+	if err := setExamYear(ctx, connFor(ctx, r.pool), e.ID, year); err != nil {
+		return err
+	}
+	e.Year = year
 	return nil
 }
 
@@ -58,7 +64,11 @@ func (r *ExamRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.Exam, er
 	if err != nil {
 		return nil, mapExamErr(err)
 	}
-	return examFromRow(row), nil
+	exam := examFromRow(row)
+	if err := fillExamYears(ctx, connFor(ctx, r.pool), []*entity.Exam{exam}); err != nil {
+		return nil, err
+	}
+	return exam, nil
 }
 
 func (r *ExamRepo) List(ctx context.Context, filter repository.ExamFilter, cursor *pagination.Cursor, limit int) ([]*entity.Exam, *pagination.Cursor, error) {
@@ -98,6 +108,9 @@ func (r *ExamRepo) List(ctx context.Context, filter repository.ExamFilter, curso
 	for i, row := range rows {
 		exams[i] = examFromRow(row)
 	}
+	if err := fillExamYears(ctx, connFor(ctx, r.pool), exams); err != nil {
+		return nil, nil, err
+	}
 	return exams, next, nil
 }
 
@@ -130,6 +143,10 @@ func (r *ExamRepo) ListByCourse(ctx context.Context, courseID uuid.UUID) ([]*ent
 	if err := rows.Err(); err != nil {
 		return nil, apperror.Internal(err)
 	}
+	rows.Close()
+	if err := fillExamYears(ctx, connFor(ctx, r.pool), exams); err != nil {
+		return nil, err
+	}
 	return exams, nil
 }
 
@@ -148,7 +165,12 @@ func (r *ExamRepo) Update(ctx context.Context, e *entity.Exam) error {
 	if err != nil {
 		return mapExamErr(err)
 	}
+	year := e.Year
 	*e = *examFromRow(row)
+	if err := setExamYear(ctx, connFor(ctx, r.pool), e.ID, year); err != nil {
+		return err
+	}
+	e.Year = year
 	return nil
 }
 
@@ -269,8 +291,12 @@ func (r *ExamRepo) GetExamWithQuestions(ctx context.Context, examID uuid.UUID) (
 		}
 	}
 
+	exam := examFromRow(examRow)
+	if err := fillExamYears(ctx, connFor(ctx, r.pool), []*entity.Exam{exam}); err != nil {
+		return nil, err
+	}
 	return &repository.ExamWithQuestions{
-		Exam:      examFromRow(examRow),
+		Exam:      exam,
 		Questions: questions,
 	}, nil
 }
@@ -369,4 +395,58 @@ func examQuestionFromRow(row sqlcgen.CoursesExamQuestion) *entity.ExamQuestion {
 		OrderIndex: int(row.OrderIndex),
 		Marks:      int(row.Marks),
 	}
+}
+
+// The exam year is read and written with hand-written SQL, like image_url and
+// the attempt timer, because the committed sqlc output is stale and
+// regenerating it touches many unrelated files.
+
+// setExamYear stores an exam's year (nil clears it).
+func setExamYear(ctx context.Context, db dbTX, id uuid.UUID, year *int) error {
+	if _, err := db.Exec(ctx,
+		`UPDATE courses.exams SET exam_year = $2 WHERE id = $1`,
+		toPgUUID(id), year,
+	); err != nil {
+		return apperror.Internal(err)
+	}
+	return nil
+}
+
+// fillExamYears loads the year of every exam in one query.
+func fillExamYears(ctx context.Context, db dbTX, exams []*entity.Exam) error {
+	if len(exams) == 0 {
+		return nil
+	}
+	ids := make([]pgtype.UUID, len(exams))
+	for i, e := range exams {
+		ids[i] = toPgUUID(e.ID)
+	}
+	rows, err := db.Query(ctx,
+		`SELECT id, exam_year FROM courses.exams WHERE id = ANY($1) AND exam_year IS NOT NULL`,
+		ids,
+	)
+	if err != nil {
+		return apperror.Internal(err)
+	}
+	defer rows.Close()
+	years := make(map[uuid.UUID]int, len(exams))
+	for rows.Next() {
+		var id pgtype.UUID
+		var year int32
+		if err := rows.Scan(&id, &year); err != nil {
+			return apperror.Internal(err)
+		}
+		years[fromPgUUID(id)] = int(year)
+	}
+	if err := rows.Err(); err != nil {
+		return apperror.Internal(err)
+	}
+	for _, e := range exams {
+		if y, ok := years[e.ID]; ok {
+			e.Year = &y
+		} else {
+			e.Year = nil
+		}
+	}
+	return nil
 }

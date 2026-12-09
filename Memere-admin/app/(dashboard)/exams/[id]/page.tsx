@@ -9,6 +9,7 @@ import { BreadcrumbSetter } from "@/lib/breadcrumb-context";
 import { QuestionList } from "@/components/assessments/question-editor";
 import { AddQuestionButton } from "@/components/assessments/add-question-button";
 import { ExamPublishToggle } from "@/components/assessments/exam-publish-toggle";
+import { ExamYearControl } from "@/components/assessments/exam-year-control";
 import { formatGrade } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +73,7 @@ export default async function ExamDetailPage({
               {exam.grade != null && <span>{formatGrade(exam.grade)}</span>}
               {exam.duration_minutes != null && <span>{exam.duration_minutes}m</span>}
               <span>{exam.pass_marks ?? 0} marks to pass</span>
+              {!isChapterExam && <ExamYearControl examId={exam.id} year={exam.year ?? null} />}
             </div>
           </div>
           <div className="flex items-center gap-2">

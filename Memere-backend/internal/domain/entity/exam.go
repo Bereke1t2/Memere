@@ -22,7 +22,10 @@ type Exam struct {
 	// Chapter is non-nil only on a chapter exam: one the platform builds and
 	// keeps in sync from the chapter-tagged questions of its group's published
 	// exams. Its question set is never edited by hand.
-	Chapter   *string
+	Chapter *string
+	// Year is the exam's year in the Ethiopian calendar (2018 for "2018 E.C."),
+	// used to list past entrance exams by year. Nil when not known.
+	Year      *int
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	DeletedAt *time.Time

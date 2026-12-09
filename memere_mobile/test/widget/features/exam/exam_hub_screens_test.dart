@@ -9,6 +9,7 @@ import 'package:memere_mobile/features/exam/presentation/providers/exam_hub_prov
 import 'package:memere_mobile/features/exam/presentation/providers/exam_providers.dart';
 import 'package:memere_mobile/features/exam/presentation/screens/mock_exam_catalog_screen.dart';
 import 'package:memere_mobile/features/exam/presentation/screens/subject_exams_screen.dart';
+import 'package:memere_mobile/features/exam/presentation/screens/year_exams_screen.dart';
 import 'package:memere_mobile/features/exam/presentation/widgets/exam_hub_widgets.dart';
 
 class _GuestAuth extends AuthStateNotifier {
@@ -34,6 +35,64 @@ Widget _wrap(Widget child, List<Override> overrides) => ProviderScope(
     );
 
 void main() {
+  MockExamEntity full(String id, String subject, int year) => MockExamEntity(
+        id: id,
+        title: '$subject EUEE $year E.C.',
+        subject: subject,
+        grade: 12,
+        durationMinutes: 120,
+        totalMarks: 100,
+        passMarks: 50,
+        isPublished: true,
+        year: year,
+      );
+
+  testWidgets('Years view lists each year with its subject and exam counts',
+      (tester) async {
+    await tester.pumpWidget(_wrap(const MockExamCatalogScreen(), [
+      authStateProvider.overrideWith(_GuestAuth.new),
+      examSubjectsProvider.overrideWith((ref) async => const []),
+      continueExamProvider.overrideWith((ref) async => null),
+      examYearsProvider.overrideWith(
+        (ref) async => groupExamsByYear([
+          full('m18', 'Mathematics', 2018),
+          full('b18', 'Biology', 2018),
+          full('m15', 'Mathematics', 2015),
+        ]),
+      ),
+    ]));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Years'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(YearTile), findsNWidgets(2));
+    expect(find.text('2018 entrance exams'), findsOneWidget);
+    expect(find.text('2 subjects · 2 exams'), findsOneWidget);
+    expect(find.text('1 subject · 1 exam'), findsOneWidget);
+  });
+
+  testWidgets('year screen groups that year\'s exams by subject',
+      (tester) async {
+    await tester.pumpWidget(_wrap(const YearExamsScreen(year: 2018), [
+      authStateProvider.overrideWith(_GuestAuth.new),
+      myAllExamAttemptsProvider.overrideWith((ref) async => const []),
+      yearExamsProvider(2018).overrideWith(
+        (ref) async => [
+          full('b18', 'Biology', 2018),
+          full('m18', 'Mathematics', 2018),
+        ],
+      ),
+    ]));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2018 E.C. entrance exams'), findsOneWidget);
+    expect(find.text('0 of 2 exams taken'), findsOneWidget);
+    expect(find.text('Biology'), findsOneWidget);
+    expect(find.text('Mathematics'), findsOneWidget);
+    expect(find.byType(ExamListTile), findsNWidgets(2));
+  });
+
   testWidgets('hub lists subjects with their chapter and mock counts',
       (tester) async {
     await tester.pumpWidget(_wrap(const MockExamCatalogScreen(), [

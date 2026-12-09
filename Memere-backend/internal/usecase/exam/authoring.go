@@ -2,6 +2,7 @@ package exam
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 
@@ -28,6 +29,9 @@ type CreateExamInput struct {
 	DurationMinutes int
 	PassMarks       int
 	Instructions    *string
+	// Year is the Ethiopian-calendar exam year. Nil guesses it from the title
+	// (only a plain "2015 E.C."); 0 leaves it unset.
+	Year *int
 }
 
 // UpdateExamInput carries partial exam updates; nil fields are unchanged.
@@ -39,6 +43,8 @@ type UpdateExamInput struct {
 	DurationMinutes *int
 	PassMarks       *int
 	Instructions    *string
+	// Year sets the Ethiopian-calendar exam year; 0 clears it.
+	Year *int
 }
 
 // CreateExam creates an exam, optionally under a course the actor owns.
@@ -56,6 +62,14 @@ func (s *Service) CreateExam(ctx context.Context, actor *Actor, in CreateExamInp
 	if details := validateExamInput(in.Title, in.Subject, in.Grade, in.DurationMinutes, in.PassMarks, 0, in.Instructions); len(details) > 0 {
 		return nil, apperror.Validation(details, nil)
 	}
+	year := in.Year
+	if year == nil {
+		year = entity.GuessExamYear(in.Title)
+	}
+	year, err := examYear(year)
+	if err != nil {
+		return nil, err
+	}
 
 	exam := &entity.Exam{
 		CourseID:        in.CourseID,
@@ -67,6 +81,7 @@ func (s *Service) CreateExam(ctx context.Context, actor *Actor, in CreateExamInp
 		PassMarks:       in.PassMarks,
 		Instructions:    in.Instructions,
 		IsPublished:     false,
+		Year:            year,
 	}
 	if err := s.exams.Create(ctx, exam); err != nil {
 		return nil, err
@@ -238,6 +253,13 @@ func (s *Service) UpdateExam(ctx context.Context, actor *Actor, examID uuid.UUID
 	if in.Instructions != nil {
 		exam.Instructions = in.Instructions
 	}
+	if in.Year != nil {
+		year, err := examYear(in.Year)
+		if err != nil {
+			return nil, err
+		}
+		exam.Year = year
+	}
 
 	if details := validateExamInput(exam.Title, exam.Subject, exam.Grade, exam.DurationMinutes, exam.PassMarks, exam.TotalMarks, exam.Instructions); len(details) > 0 {
 		return nil, apperror.Validation(details, nil)
@@ -348,6 +370,20 @@ func (s *Service) loadOwnedExam(ctx context.Context, actor *Actor, examID uuid.U
 		return nil, err
 	}
 	return exam, nil
+}
+
+// examYear checks a requested exam year. 0 means "no year" and becomes nil.
+func examYear(year *int) (*int, error) {
+	if year == nil || *year == 0 {
+		return nil, nil
+	}
+	if *year < entity.MinExamYear || *year > entity.MaxExamYear {
+		return nil, apperror.Validation(map[string]any{
+			"year": fmt.Sprintf("must be between %d and %d (Ethiopian calendar)", entity.MinExamYear, entity.MaxExamYear),
+		}, nil)
+	}
+	y := *year
+	return &y, nil
 }
 
 func validateExamInput(title, subject string, grade, duration, passMarks, totalMarks int, instructions *string) map[string]any {

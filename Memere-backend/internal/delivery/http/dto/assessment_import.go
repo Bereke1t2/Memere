@@ -82,6 +82,8 @@ type ImportExamHeaderRequest struct {
 	DurationMinutes int        `json:"duration_minutes"`
 	PassMarks       int        `json:"pass_marks"`
 	Instructions    *string    `json:"instructions"`
+	// Year is the Ethiopian-calendar exam year. Omit it to guess from the title.
+	Year *int `json:"year"`
 }
 
 // ImportRequest is the whole upload: a version, which kind of assessment it
@@ -252,6 +254,7 @@ func (r *ImportRequest) ToExamImport() (exam.ImportExamInput, error) {
 			DurationMinutes: r.Exam.DurationMinutes,
 			PassMarks:       r.Exam.PassMarks,
 			Instructions:    trimmedPtr(r.Exam.Instructions),
+			Year:            r.Exam.Year,
 		},
 		Questions: questions,
 	}, nil
