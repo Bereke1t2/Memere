@@ -100,6 +100,63 @@ final subjectExamsProvider = FutureProvider.autoDispose
   return SubjectExams(chapters: chapters, fullMocks: fullMocks);
 });
 
+/// One year of past entrance exams on the hub's "Years" view.
+class ExamYearGroup {
+  const ExamYearGroup({required this.year, required this.exams});
+
+  /// Ethiopian-calendar year, e.g. 2018.
+  final int year;
+
+  /// That year's full exams, ordered by subject then title.
+  final List<MockExamEntity> exams;
+
+  /// Number of different subjects with an exam this year.
+  int get subjectCount =>
+      exams.map((e) => e.subject.trim().toLowerCase()).toSet().length;
+}
+
+/// Full exams that have a year, grouped by year, newest year first. Chapter
+/// exams never have a year: they mix questions from many years.
+final examYearsProvider =
+    FutureProvider.autoDispose<List<ExamYearGroup>>((ref) async {
+  final exams = await _fetchAll(ref, kind: 'full');
+  return groupExamsByYear(exams);
+});
+
+/// The exams of one year, for the year screen.
+final yearExamsProvider = FutureProvider.autoDispose
+    .family<List<MockExamEntity>, int>((ref, year) async {
+  final groups = await ref.watch(examYearsProvider.future);
+  for (final g in groups) {
+    if (g.year == year) return g.exams;
+  }
+  return const [];
+});
+
+/// Groups full exams with a year by that year, newest first, each year's
+/// exams ordered by subject and then title.
+List<ExamYearGroup> groupExamsByYear(List<MockExamEntity> exams) {
+  final byYear = <int, List<MockExamEntity>>{};
+  for (final e in exams) {
+    final year = e.year;
+    if (year == null || e.isChapterExam) continue;
+    byYear.putIfAbsent(year, () => []).add(e);
+  }
+  final years = byYear.keys.toList()..sort((a, b) => b.compareTo(a));
+  return [
+    for (final y in years)
+      ExamYearGroup(
+        year: y,
+        exams: byYear[y]!
+          ..sort((a, b) {
+            final s =
+                a.subject.toLowerCase().compareTo(b.subject.toLowerCase());
+            return s != 0 ? s : a.title.compareTo(b.title);
+          }),
+      ),
+  ];
+}
+
 /// Every published exam of the hub's grade, for search and for naming the
 /// exam behind an unfinished attempt. Only loaded when one of those needs it.
 final allHubExamsProvider =
