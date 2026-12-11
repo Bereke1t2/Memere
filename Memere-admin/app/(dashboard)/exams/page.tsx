@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BarChart3 } from "lucide-react";
 import { requireStaff } from "@/lib/auth/session";
-import { listAllExams, listMyCourses, listCourses } from "@/lib/api/endpoints";
+import { listEveryExam, listMyCourses, listCourses } from "@/lib/api/endpoints";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CreateExamDialog } from "@/components/assessments/create-exam-dialog";
 import { ImportAssessmentDialog } from "@/components/assessments/import-dialog";
@@ -15,8 +15,8 @@ export default async function ExamsPage() {
   const { user } = await requireStaff();
   const isAdmin = user.role === "admin";
 
-  const [examResult, courses] = await Promise.all([
-    listAllExams({ limit: 100 }).catch(() => ({ data: [] as Exam[] })),
+  const [exams, courses] = await Promise.all([
+    listEveryExam().catch(() => [] as Exam[]),
     // The two listings have different envelopes: the admin endpoint returns
     // { courses }, the teacher one { data }.
     (isAdmin
@@ -27,7 +27,6 @@ export default async function ExamsPage() {
       .catch(() => [] as { id: string; title: string }[]),
   ]);
 
-  const exams = examResult.data;
   const courseTitles = new Map(courses.map((c) => [c.id, c.title]));
 
   return (

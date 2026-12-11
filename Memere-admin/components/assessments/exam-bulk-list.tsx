@@ -3,10 +3,11 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Loader2, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { clientAction } from "@/lib/client-action";
 import { formatGrade } from "@/lib/format";
 import type { Exam } from "@/lib/api/schemas";
@@ -15,7 +16,15 @@ import type { Exam } from "@/lib/api/schemas";
  * The exams list with a checkbox on each row, so staff can publish or
  * unpublish many exams at once. Chapter exams are left out of the selection:
  * the server publishes and unpublishes them by itself from their sources.
+ * Search and filters narrow what is shown; "select all" only picks the exams
+ * that are currently shown.
  */
+
+const selectClass =
+  "h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+type Status = "all" | "published" | "draft";
+type Kind = "all" | "full" | "chapter";
 export function ExamBulkList({
   exams,
   courseTitles,
@@ -28,12 +37,51 @@ export function ExamBulkList({
   const [working, setWorking] = useState<null | "publish" | "unpublish">(null);
   const [progress, setProgress] = useState(0);
 
-  const selectable = useMemo(() => exams.filter((e) => !e.chapter), [exams]);
+  const [query, setQuery] = useState("");
+  const [subject, setSubject] = useState("all");
+  const [grade, setGrade] = useState("all");
+  const [status, setStatus] = useState<Status>("all");
+  const [kind, setKind] = useState<Kind>("all");
+
+  const subjects = useMemo(
+    () => [...new Set(exams.map((e) => e.subject).filter((s): s is string => !!s))].sort(),
+    [exams]
+  );
+  const grades = useMemo(
+    () => [...new Set(exams.map((e) => e.grade).filter((g): g is number => g != null))].sort((a, b) => a - b),
+    [exams]
+  );
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return exams.filter((e) => {
+      if (q && !`${e.title} ${e.subject ?? ""} ${e.year ?? ""}`.toLowerCase().includes(q)) return false;
+      if (subject !== "all" && e.subject !== subject) return false;
+      if (grade !== "all" && String(e.grade) !== grade) return false;
+      if (status === "published" && !e.is_published) return false;
+      if (status === "draft" && e.is_published) return false;
+      if (kind === "full" && e.chapter) return false;
+      if (kind === "chapter" && !e.chapter) return false;
+      return true;
+    });
+  }, [exams, query, subject, grade, status, kind]);
+
+  const filtering = query !== "" || subject !== "all" || grade !== "all" || status !== "all" || kind !== "all";
+  function clearFilters() {
+    setQuery("");
+    setSubject("all");
+    setGrade("all");
+    setStatus("all");
+    setKind("all");
+  }
+
+  const selectable = useMemo(() => visible.filter((e) => !e.chapter), [visible]);
   const drafts = useMemo(() => selectable.filter((e) => !e.is_published), [selectable]);
-  const chosen = selectable.filter((e) => selected.has(e.id));
+  const chosen = exams.filter((e) => !e.chapter && selected.has(e.id));
+  const visibleChosen = selectable.filter((e) => selected.has(e.id)).length;
   const toPublish = chosen.filter((e) => !e.is_published);
   const toUnpublish = chosen.filter((e) => e.is_published);
-  const allSelected = selectable.length > 0 && chosen.length === selectable.length;
+  const allSelected = selectable.length > 0 && visibleChosen === selectable.length;
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -45,7 +93,14 @@ export function ExamBulkList({
   }
 
   function toggleAll() {
-    setSelected(allSelected ? new Set() : new Set(selectable.map((e) => e.id)));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const e of selectable) {
+        if (allSelected) next.delete(e.id);
+        else next.add(e.id);
+      }
+      return next;
+    });
   }
 
   async function run(action: "publish" | "unpublish") {
@@ -85,6 +140,59 @@ export function ExamBulkList({
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by title, subject or year"
+            className="h-9 pl-8"
+            aria-label="Search exams"
+          />
+        </div>
+        <select className={selectClass} value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject">
+          <option value="all">All subjects</option>
+          {subjects.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+        <select className={selectClass} value={grade} onChange={(e) => setGrade(e.target.value)} aria-label="Grade">
+          <option value="all">All grades</option>
+          {grades.map((g) => (
+            <option key={g} value={String(g)}>
+              {formatGrade(g)}
+            </option>
+          ))}
+        </select>
+        <select
+          className={selectClass}
+          value={status}
+          onChange={(e) => setStatus(e.target.value as Status)}
+          aria-label="Status"
+        >
+          <option value="all">Published and drafts</option>
+          <option value="published">Published only</option>
+          <option value="draft">Drafts only</option>
+        </select>
+        <select className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as Kind)} aria-label="Type">
+          <option value="all">All types</option>
+          <option value="full">Full exams</option>
+          <option value="chapter">Chapter exams</option>
+        </select>
+        {filtering && (
+          <Button size="sm" variant="ghost" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
+      </div>
+
+      <p className="text-xs text-muted-foreground">
+        {filtering ? `Showing ${visible.length} of ${exams.length} exams` : `${exams.length} exams`}
+      </p>
+
       <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background/95 px-4 py-2 backdrop-blur">
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <label className="flex cursor-pointer items-center gap-2">
@@ -96,20 +204,23 @@ export function ExamBulkList({
               disabled={working !== null || selectable.length === 0}
               aria-label="Select all exams"
             />
-            Select all
+            Select {filtering ? "shown" : "all"}
           </label>
           {drafts.length > 0 && (
             <button
               type="button"
               className="text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
-              onClick={() => setSelected(new Set(drafts.map((e) => e.id)))}
+              onClick={() => setSelected((prev) => new Set([...prev, ...drafts.map((e) => e.id)]))}
               disabled={working !== null}
             >
-              Select all drafts ({drafts.length})
+              Select {filtering ? "shown" : "all"} drafts ({drafts.length})
             </button>
           )}
           {chosen.length > 0 && (
-            <span className="text-muted-foreground">{chosen.length} selected</span>
+            <span className="text-muted-foreground">
+              {chosen.length} selected
+              {chosen.length > visibleChosen && ` (${chosen.length - visibleChosen} not shown)`}
+            </span>
           )}
         </div>
         {chosen.length > 0 && (
@@ -143,7 +254,13 @@ export function ExamBulkList({
         )}
       </div>
 
-      {exams.map((exam) => {
+      {visible.length === 0 && (
+        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+          No exams match these filters.
+        </p>
+      )}
+
+      {visible.map((exam) => {
         const canSelect = !exam.chapter;
         const isSelected = selected.has(exam.id);
         return (
