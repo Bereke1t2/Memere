@@ -592,6 +592,23 @@ export async function listAllExams(params: {
   return data ?? { data: [] };
 }
 
+/**
+ * Every exam, drafts included. The server hands out at most 100 per page, so
+ * this follows next_cursor until it runs out. maxPages is a safety stop
+ * against a cursor that never ends.
+ */
+export async function listEveryExam(maxPages = 100): Promise<Exam[]> {
+  const all: Exam[] = [];
+  let after: string | undefined;
+  for (let page = 0; page < maxPages; page++) {
+    const res = await listAllExams({ limit: 100, after });
+    all.push(...res.data);
+    if (!res.next_cursor || res.data.length === 0) break;
+    after = res.next_cursor;
+  }
+  return all;
+}
+
 /** Creates an exam with no course (admin) or under the course_id in the body. */
 export async function createStandaloneExam(input: CreateExamInput): Promise<Exam> {
   const data = await apiFetch("/exams", { method: "POST", body: input, schema: ExamSchema });
