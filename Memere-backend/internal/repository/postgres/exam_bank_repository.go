@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -100,6 +101,56 @@ func (r *ExamRepo) ListChapterSourceQuestions(ctx context.Context, g repository.
 			Chapter:    *row.Chapter,
 			Marks:      int(row.Marks),
 		})
+	}
+	old, err := r.oldChapterSourceQuestions(ctx, g)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, old...), nil
+}
+
+// oldChapterSourceQuestions returns the old-curriculum-only questions (no
+// chapter, an old_chapter) of the group's published year exams, named for
+// their old-curriculum chapter exam ("Old curriculum · Grade 12 Unit 1").
+// Hand-written because the committed sqlc output predates old_chapter.
+func (r *ExamRepo) oldChapterSourceQuestions(ctx context.Context, g repository.ChapterGroup) ([]repository.ChapterSourceQuestion, error) {
+	rows, err := connFor(ctx, r.pool).Query(ctx, `
+SELECT q.id, q.text, q.old_chapter, eq.marks
+FROM courses.exams e
+JOIN courses.exam_questions eq ON eq.exam_id = e.id
+JOIN courses.questions q ON q.id = eq.question_id
+WHERE e.deleted_at IS NULL
+  AND e.chapter IS NULL
+  AND e.is_published
+  AND e.course_id IS NOT DISTINCT FROM $1::uuid
+  AND lower(e.subject) = lower($2::text)
+  AND e.grade = $3::int
+  AND (q.chapter IS NULL OR btrim(q.chapter) = '')
+  AND q.old_chapter IS NOT NULL
+  AND btrim(q.old_chapter) <> ''
+ORDER BY e.created_at ASC, e.id ASC, eq.order_index ASC, eq.id ASC`,
+		toPgUUIDPtr(g.CourseID), g.Subject, int32(g.Grade))
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	defer rows.Close()
+	var out []repository.ChapterSourceQuestion
+	for rows.Next() {
+		var id pgtype.UUID
+		var text, old string
+		var marks int32
+		if err := rows.Scan(&id, &text, &old, &marks); err != nil {
+			return nil, apperror.Internal(err)
+		}
+		out = append(out, repository.ChapterSourceQuestion{
+			QuestionID: fromPgUUID(id),
+			Text:       text,
+			Chapter:    entity.OldChapterPrefix + strings.TrimSpace(old),
+			Marks:      int(marks),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperror.Internal(err)
 	}
 	return out, nil
 }

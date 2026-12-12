@@ -106,8 +106,11 @@ type AddInlineQuestionInput struct {
 	Subject     *string
 	Topic       *string
 	Chapter     *string
-	ImageURL    *string
-	Answers     []InlineAnswerInput
+	// OldChapter is the old-curriculum unit of a question only in the old
+	// curriculum, like "Grade 12 Unit 1".
+	OldChapter *string
+	ImageURL   *string
+	Answers    []InlineAnswerInput
 }
 
 // AddExamQuestion links a bank question to an exam and recomputes the exam's
@@ -174,6 +177,7 @@ func (s *Service) AddInlineExamQuestion(ctx context.Context, actor *Actor, examI
 		Subject:     entity.NormalizeSubjectPtr(in.Subject),
 		Topic:       in.Topic,
 		Chapter:     in.Chapter,
+		OldChapter:  in.OldChapter,
 	}
 	answers := make([]*entity.Answer, len(in.Answers))
 	for i, a := range in.Answers {

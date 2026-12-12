@@ -71,6 +71,7 @@ type QuestionFeedback struct {
 	Subject          *string
 	Topic            *string
 	Chapter          *string
+	OldChapter       *string
 	SourceYear       *int
 	Correct          bool
 	MarksAwarded     int

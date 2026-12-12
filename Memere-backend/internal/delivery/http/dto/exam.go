@@ -273,6 +273,7 @@ type ExamQuestionFeedbackResponse struct {
 	Subject          *string                  `json:"subject,omitempty"`
 	Topic            *string                  `json:"topic,omitempty"`
 	Chapter          *string                  `json:"chapter,omitempty"`
+	OldChapter       *string                  `json:"old_chapter,omitempty"`
 	SourceYear       *int                     `json:"source_year,omitempty"`
 	Correct          bool                     `json:"correct"`
 	MarksAwarded     int                      `json:"marks_awarded"`
@@ -326,6 +327,7 @@ func NewExamResultResponse(r *exam.ExamResult) ExamResultResponse {
 			Subject:          f.Subject,
 			Topic:            f.Topic,
 			Chapter:          f.Chapter,
+			OldChapter:       f.OldChapter,
 			SourceYear:       f.SourceYear,
 			Correct:          f.Correct,
 			MarksAwarded:     f.MarksAwarded,
