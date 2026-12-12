@@ -158,6 +158,8 @@ interface PackRow {
   newGrade?: unknown;
   newUnit?: unknown;
   newUnitTitle?: unknown;
+  oldGrade?: unknown;
+  oldUnit?: unknown;
 }
 
 function readPack(manifest: Manifest, data: Map<string, Uint8Array>, figures: Map<string, Uint8Array>): ExamZip {
@@ -281,6 +283,7 @@ function convertRows(rows: PackRow[], resolveFigure: (img: string) => string | u
   let repaired = 0;
   let leftoverControl = 0;
   let oldOnly = 0;
+  let oldUntagged = 0;
   let optionsInFigure = 0;
   const disagreements: string[] = [];
 
@@ -360,6 +363,12 @@ function convertRows(rows: PackRow[], resolveFigure: (img: string) => string | u
     const inCurriculum = row.inNewCurriculum !== false && grade > 0 && unit > 0 && !!unitTitle;
     if (!inCurriculum) oldOnly++;
     const chapter = inCurriculum ? `Grade ${grade} Unit ${unit}: ${unitTitle}`.slice(0, 150) : undefined;
+    // Old-curriculum-only questions keep their old grade and unit, which builds
+    // the old-curriculum chapter exams. The pack has no old unit titles.
+    const oldGrade = num(row.oldGrade, 0);
+    const oldUnit = num(row.oldUnit, 0);
+    const oldChapter = !inCurriculum && oldGrade > 0 && oldUnit > 0 ? `Grade ${oldGrade} Unit ${oldUnit}` : undefined;
+    if (!inCurriculum && !oldChapter) oldUntagged++;
 
     questions.push({
       text,
@@ -369,6 +378,7 @@ function convertRows(rows: PackRow[], resolveFigure: (img: string) => string | u
       ...(explanation ? { explanation } : {}),
       ...(inCurriculum ? { topic: unitTitle } : {}),
       ...(chapter ? { chapter } : {}),
+      ...(oldChapter ? { old_chapter: oldChapter } : {}),
       options,
       correct,
     });
@@ -394,7 +404,9 @@ function convertRows(rows: PackRow[], resolveFigure: (img: string) => string | u
   }
   if (oldOnly > 0) {
     warnings.push(
-      `${oldOnly} question(s) are only in the old curriculum. They are part of this exam but join no chapter exam.`
+      oldUntagged > 0
+        ? `${oldOnly} question(s) are only in the old curriculum; ${oldUntagged} of them have no old unit and join no chapter exam.`
+        : `${oldOnly} question(s) are only in the old curriculum. They join the old-curriculum chapter exams of their old unit.`
     );
   }
   return { questions, figures, warnings };

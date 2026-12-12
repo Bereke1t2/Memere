@@ -418,6 +418,9 @@ export const ImportQuestionSchema = z
     subject: z.string().optional().nullable(),
     topic: z.string().optional().nullable(),
     chapter: z.string().max(150).optional().nullable(),
+    // The old-curriculum unit of a question only in the old curriculum, like
+    // "Grade 12 Unit 1". It builds the old-curriculum chapter exams.
+    old_chapter: z.string().max(150).optional().nullable(),
     // A figure the question refers to: the URL POST /question-images returned.
     image_url: z.string().url().max(1000).optional().nullable(),
     answers: ImportAnswerSchema.array().optional(),
@@ -721,3 +724,12 @@ export const AnnouncementListResponseSchema = z.object({
 export type AnnouncementListResponse = z.infer<typeof AnnouncementListResponseSchema>;
 
 
+
+/** What re-reading an import file for its old-curriculum tags did. */
+export const ImportTagReportSchema = z.object({
+  tagged: z.number(),
+  matched: z.number(),
+  updated: z.number(),
+  unmatched: z.number().array(),
+});
+export type ImportTagReport = z.infer<typeof ImportTagReportSchema>;

@@ -29,7 +29,7 @@ import {
 import { SUBJECT_LIST_ID, SubjectOptions } from "@/components/subject-options";
 import { readExamZip, type ExamZip, type PackExam } from "@/lib/import/pack";
 import { ParseError, resolvePreviewAnswers } from "@/lib/import/parse";
-import type { ImportDocument, ImportDuplicateReport, ImportResult } from "@/lib/api/schemas";
+import type { ImportDocument, ImportDuplicateReport, ImportResult, ImportTagReport } from "@/lib/api/schemas";
 
 /**
  * Imports a whole .zip of exams at once: one exam per paper in the zip.
@@ -62,7 +62,17 @@ type RunState =
   | { status: "skipped"; message: string }
   | { status: "failed"; message: string };
 
+/** The result of "Update old tags" for one exam. */
+type TagState =
+  | { status: "running" }
+  | { status: "done"; report: ImportTagReport }
+  | { status: "failed"; message: string };
+
+/** How many questions of an exam carry an old-curriculum unit. */
+const oldTagCount = (exam: PackExam) => exam.document.questions.filter((q) => !!q.old_chapter).length;
+
 interface Row {
+  tag?: TagState;
   exam: PackExam;
   title: string;
   selected: boolean;
@@ -334,6 +344,38 @@ export function ImportZipDialog({ courseId }: { courseId?: string }) {
     }
   }
 
+  // Re-reads every exam that has old-curriculum units and stores them on the
+  // questions already on the platform. Nothing is created, so it is safe for
+  // exams imported before old units were kept.
+  async function handleUpdateTags() {
+    const mySession = session.current;
+    setImporting(true);
+    let updated = 0;
+    let failed = 0;
+    for (const row of rows) {
+      if (row.exam.error || oldTagCount(row.exam) === 0) continue;
+      if (mySession !== session.current) return;
+      const key = row.exam.key;
+      patchRow(key, { tag: { status: "running" } });
+      try {
+        const report = await postJson<ImportTagReport>(
+          "/api/teacher/assessments/import/tags",
+          checkDocument(row, shared, courseId)
+        );
+        updated += report.updated;
+        patchRow(key, { tag: { status: "done", report } });
+      } catch (err) {
+        failed++;
+        patchRow(key, { tag: { status: "failed", message: err instanceof Error ? err.message : "Failed." } });
+      }
+    }
+    setImporting(false);
+    if (failed > 0) toast.error(`Tags failed for ${failed} exam${failed === 1 ? "" : "s"}.`);
+    else toast.success(`Old-curriculum units stored on ${updated} question${updated === 1 ? "" : "s"}.`);
+    if (updated > 0) router.refresh();
+  }
+
+  const taggable = rows.filter((r) => !r.exam.error && oldTagCount(r.exam) > 0).length;
   const selected = rows.filter((r) => r.selected && !r.exam.error);
   const checking = rows.some(
     (r) => !r.exam.error && (r.dup.status === "checking" || r.dup.status === "pending")
@@ -543,6 +585,17 @@ export function ImportZipDialog({ courseId }: { courseId?: string }) {
             >
               Close
             </Button>
+            {taggable > 0 && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleUpdateTags}
+                disabled={!zip || importing}
+                title="For exams already imported: store the old-curriculum units on their questions. Creates nothing."
+              >
+                Update old tags ({taggable})
+              </Button>
+            )}
             <Button
               type="button"
               onClick={handleImport}
@@ -625,8 +678,21 @@ function ExamRow({
         <RowStatus row={row} />
       </div>
 
-      {(exam.error || exam.warnings.length > 0 || (report && report.duplicate_count > 0) || run.status === "failed" || dup.status === "failed") && (
+      {(exam.error || exam.warnings.length > 0 || (report && report.duplicate_count > 0) || run.status === "failed" || dup.status === "failed" || row.tag) && (
         <div className="border-t px-3 py-2 text-xs space-y-1">
+          {row.tag?.status === "running" && (
+            <p className="flex items-center gap-1.5 text-muted-foreground">
+              <Loader2 className="h-3 w-3 animate-spin" /> Updating old-curriculum tags…
+            </p>
+          )}
+          {row.tag?.status === "done" && (
+            <p className={row.tag.report.unmatched.length > 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}>
+              Old tags: {row.tag.report.matched} of {row.tag.report.tagged} questions found and tagged
+              {row.tag.report.unmatched.length > 0 &&
+                ` · not found: ${row.tag.report.unmatched.slice(0, 8).map((i) => `#${i + 1}`).join(", ")}${row.tag.report.unmatched.length > 8 ? "…" : ""} (import this exam first)`}
+            </p>
+          )}
+          {row.tag?.status === "failed" && <p className="text-destructive">Tag update failed: {row.tag.message}</p>}
           {exam.error && <p className="text-destructive">{exam.error}</p>}
           {run.status === "failed" && <p className="text-destructive">Import failed: {run.message}</p>}
           {run.status === "skipped" && <p className="text-muted-foreground">{run.message}</p>}
@@ -662,9 +728,12 @@ function ExamRow({
                 <p className="text-sm font-medium whitespace-pre-line">
                   {i + 1}. {q.text}
                 </p>
-                {(q.chapter || duplicateAt.has(i)) && (
+                {(q.chapter || q.old_chapter || duplicateAt.has(i)) && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {q.chapter && <Badge variant="secondary" className="text-xs">{q.chapter}</Badge>}
+                    {q.old_chapter && (
+                      <Badge variant="outline" className="text-xs">Old curriculum · {q.old_chapter}</Badge>
+                    )}
                     {duplicateAt.has(i) && (
                       <Badge variant="outline" className="text-xs gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
                         <Copy className="h-3 w-3" /> Already in {duplicateAt.get(i)}
