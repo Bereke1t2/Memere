@@ -127,6 +127,7 @@ ExamQuestionEntity _toExamQuestion(OfflineQuestion q) => ExamQuestionEntity(
       subject: q.subject,
       topic: q.topic,
       chapter: q.chapter,
+      sourceYear: q.sourceYear,
       imageUrl: q.imageUrl,
       answers: _sortedAnswers(q)
           .map((a) => ExamAnswerEntity(

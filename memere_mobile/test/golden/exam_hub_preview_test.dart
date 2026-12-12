@@ -12,6 +12,9 @@ import 'package:memere_mobile/features/exam/domain/entities/exam_attempt_history
 import 'package:memere_mobile/features/exam/domain/entities/exam_answer_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_check_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_question_entity.dart';
+import 'package:memere_mobile/features/exam/domain/entities/exam_subject_score_entity.dart';
+import 'package:memere_mobile/features/exam/presentation/widgets/exam_result_insights.dart';
+import 'package:memere_mobile/features/exam/presentation/widgets/exam_result_study_card.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_subject_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/mock_exam_entity.dart';
 import 'package:memere_mobile/features/exam/presentation/providers/exam_hub_providers.dart';
@@ -361,7 +364,72 @@ void main() {
       const [],
     );
   });
+
+  testWidgets('result study card', (tester) async {
+    const chapterExam = MockExamEntity(
+      id: 'bio-u3',
+      title: 'Biology · Grade 12 · Unit 3',
+      subject: 'Biology',
+      grade: 12,
+      durationMinutes: 30,
+      totalMarks: 20,
+      passMarks: 10,
+      isPublished: true,
+      chapter: 'Grade 12 Unit 3: Ecology',
+    );
+    await shoot(
+      tester,
+      'result_study_card',
+      Scaffold(
+        body: ListView(
+          padding: const EdgeInsets.all(18),
+          children: const [
+            ExamBreakdownTabs(
+              byTopic: [
+                ExamSubjectScoreEntity(key: 'Ecology', earned: 3, possible: 8),
+                ExamSubjectScoreEntity(key: 'Genetics', earned: 9, possible: 12),
+              ],
+              byGrade: [
+                ExamSubjectScoreEntity(key: 'Grade 11', earned: 9, possible: 12),
+                ExamSubjectScoreEntity(key: 'Grade 12', earned: 3, possible: 8),
+                ExamSubjectScoreEntity(
+                    key: 'Old curriculum', earned: 4, possible: 5),
+              ],
+            ),
+            SizedBox(height: 16),
+            ExamStudyCard(
+              units: [
+                WeakUnit(
+                  ExamSubjectScoreEntity(
+                      key: 'Grade 12 Unit 3: Ecology', earned: 3, possible: 8),
+                  chapterExam,
+                ),
+                WeakUnit(
+                  ExamSubjectScoreEntity(
+                      key: 'Grade 11 Unit 2: Genetics', earned: 9, possible: 12),
+                  null,
+                ),
+              ],
+              missed: 13,
+              pace: ExamPace(
+                spent: Duration(minutes: 41, seconds: 20),
+                perQuestion: Duration(seconds: 83),
+                recommendedPerQuestion: Duration(seconds: 72),
+              ),
+              onPractice: _noExam,
+              onRetryMissed: _noop,
+            ),
+          ],
+        ),
+      ),
+      const [],
+      tap: 'By grade',
+    );
+  });
 }
+
+void _noExam(MockExamEntity _) {}
+void _noop() {}
 
 void _noAnswer(String _, String __) {}
 void _noText(String _, String __) {}

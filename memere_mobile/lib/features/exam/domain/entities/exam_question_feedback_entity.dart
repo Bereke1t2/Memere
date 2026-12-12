@@ -7,6 +7,8 @@ class ExamQuestionFeedbackEntity {
     this.type,
     this.subject,
     this.topic,
+    this.chapter,
+    this.sourceYear,
     required this.correct,
     required this.marksAwarded,
     required this.marksPossible,
@@ -22,6 +24,13 @@ class ExamQuestionFeedbackEntity {
   final String? type;
   final String? subject;
   final String? topic;
+
+  /// The unit tag, like "Grade 12 Unit 3: Ecology". Null for a question only
+  /// in the old curriculum.
+  final String? chapter;
+
+  /// On a chapter exam, the exam year (E.C.) the question came from.
+  final int? sourceYear;
   final bool correct;
   final int marksAwarded;
   final int marksPossible;

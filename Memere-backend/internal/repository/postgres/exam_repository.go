@@ -505,3 +505,44 @@ func (r *ExamRepo) fillClientChapters(ctx context.Context, qs []repository.Clien
 	}
 	return nil
 }
+
+// SourceYears maps each question to the earliest year among the published,
+// non-chapter exams that hold it, for the year tags on chapter exams.
+func (r *ExamRepo) SourceYears(ctx context.Context, questionIDs []uuid.UUID) (map[uuid.UUID]int, error) {
+	out := make(map[uuid.UUID]int, len(questionIDs))
+	if len(questionIDs) == 0 {
+		return out, nil
+	}
+	ids := make([]pgtype.UUID, len(questionIDs))
+	for i, id := range questionIDs {
+		ids[i] = toPgUUID(id)
+	}
+	rows, err := connFor(ctx, r.pool).Query(ctx,
+		`SELECT eq.question_id, min(e.exam_year)
+		   FROM courses.exam_questions eq
+		   JOIN courses.exams e ON e.id = eq.exam_id
+		  WHERE eq.question_id = ANY($1)
+		    AND e.chapter IS NULL
+		    AND e.deleted_at IS NULL
+		    AND e.is_published
+		    AND e.exam_year IS NOT NULL
+		  GROUP BY eq.question_id`,
+		ids,
+	)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id pgtype.UUID
+		var year int32
+		if err := rows.Scan(&id, &year); err != nil {
+			return nil, apperror.Internal(err)
+		}
+		out[fromPgUUID(id)] = int(year)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return out, nil
+}

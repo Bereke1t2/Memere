@@ -99,6 +99,7 @@ class OfflineGrader {
     DateTime? takenAt,
     ExamMode mode = ExamMode.exam,
     bool includeOld = true,
+    DateTime? startedAt,
   }) {
     final scored = _grade(exam.questions, submission);
     final pct = scored.total > 0 ? scored.earned / scored.total * 100 : 0.0;
@@ -110,6 +111,8 @@ class OfflineGrader {
               type: offlineQuestionTypeWire(o.question.type),
               subject: o.question.subject,
               topic: o.question.topic,
+              chapter: o.question.chapter,
+              sourceYear: o.question.sourceYear,
               correct: o.correct,
               marksAwarded: o.awarded,
               marksPossible: o.question.points,
@@ -146,6 +149,7 @@ class OfflineGrader {
       subjectBreakdown: breakdown,
       mode: mode,
       includeOld: includeOld,
+      startedAt: startedAt,
     );
   }
 

@@ -15,6 +15,7 @@ class StartExamUseCase {
     ExamMode mode = ExamMode.exam,
     bool includeOld = true,
     bool untimed = false,
+    String? retryWrongFrom,
   }) {
     final trimmed = examId.trim();
     if (trimmed.isEmpty) {
@@ -28,6 +29,7 @@ class StartExamUseCase {
       mode: mode,
       includeOld: includeOld,
       untimed: untimed,
+      retryWrongFrom: retryWrongFrom,
     );
   }
 }

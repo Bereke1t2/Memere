@@ -27,6 +27,8 @@ type QuestionClientView struct {
 	Subject    *string
 	Topic      *string
 	Chapter    *string
+	// SourceYear is the exam year a chapter exam's question came from.
+	SourceYear *int
 	ImageURL   *string
 	Answers    []AnswerClientView
 }
@@ -68,6 +70,8 @@ type QuestionFeedback struct {
 	Type             entity.QuestionType
 	Subject          *string
 	Topic            *string
+	Chapter          *string
+	SourceYear       *int
 	Correct          bool
 	MarksAwarded     int
 	MarksPossible    int
@@ -101,4 +105,7 @@ type ExamResult struct {
 	SubjectBreakdown map[string]SubjectScore
 	Mode             entity.AttemptMode
 	IncludeOld       bool
+	StartedAt        time.Time
+	// Retry is true for a sitting over only the questions missed before.
+	Retry bool
 }

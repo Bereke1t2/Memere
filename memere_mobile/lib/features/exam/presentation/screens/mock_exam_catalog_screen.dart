@@ -10,6 +10,7 @@ import '../../../auth/presentation/providers/auth_state_provider.dart';
 import '../../../progress/presentation/providers/progress_providers.dart';
 import '../../domain/entities/exam_subject_entity.dart';
 import '../../domain/entities/mock_exam_entity.dart';
+import '../providers/exam_settings.dart';
 import '../providers/exam_hub_providers.dart';
 import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
@@ -96,6 +97,7 @@ class _MockExamCatalogScreenState extends ConsumerState<MockExamCatalogScreen> {
                         ref.read(examHubViewProvider.notifier).state = v,
                   ),
                 ),
+                const SliverToBoxAdapter(child: _OldCurriculumRow()),
                 if (view == ExamHubView.subjects)
                   const _SubjectGridSliver()
                 else
@@ -170,6 +172,62 @@ class _HubTopBar extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The hub-wide "include old curriculum" switch. Every exam starts from
+/// it; an exam's Customize screen can still change it for one sitting.
+class _OldCurriculumRow extends ConsumerWidget {
+  const _OldCurriculumRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final include = ref.watch(includeOldProvider).valueOrNull ?? true;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSizes.screenPaddingH,
+        0,
+        AppSizes.screenPaddingH,
+        AppSizes.xs,
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.history_edu_outlined,
+              size: 18, color: AppColors.textSecondary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Include old curriculum',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                Text(
+                  include
+                      ? 'Exams keep questions only in the old curriculum'
+                      : 'Exams leave out questions only in the old curriculum',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch.adaptive(
+            value: include,
+            activeTrackColor: AppColors.brandEmerald,
+            thumbColor: const WidgetStatePropertyAll(Colors.white),
+            onChanged: (v) => ref.read(includeOldProvider.notifier).set(v),
           ),
         ],
       ),

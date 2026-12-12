@@ -11,6 +11,7 @@ class ExamQuestionModel extends ExamQuestionEntity {
     super.subject,
     super.topic,
     super.chapter,
+    super.sourceYear,
     super.imageUrl,
     required super.answers,
   });
@@ -32,6 +33,7 @@ class ExamQuestionModel extends ExamQuestionEntity {
       subject: examNullableString(json['subject']),
       topic: examNullableString(json['topic']),
       chapter: examNullableString(json['chapter']),
+      sourceYear: examNullableInt(json['source_year']),
       imageUrl: examNullableString(json['image_url']),
       answers: answers,
     );
@@ -45,6 +47,7 @@ class ExamQuestionModel extends ExamQuestionEntity {
         'subject': subject,
         'topic': topic,
         'chapter': chapter,
+        'source_year': sourceYear,
         'image_url': imageUrl,
         'answers': answers
             .whereType<ExamAnswerModel>()

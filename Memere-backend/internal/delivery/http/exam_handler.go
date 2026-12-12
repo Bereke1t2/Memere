@@ -286,10 +286,11 @@ func (h *ExamHandler) Start(c *gin.Context) {
 		}
 	}
 	view, err := h.svc.StartExamWithOptions(c.Request.Context(), examActor(c), examID, exam.StartOptions{
-		TimerMinutes: req.DurationMinutes,
-		Mode:         req.Mode,
-		ExcludeOld:   req.IncludeOld != nil && !*req.IncludeOld,
-		Untimed:      req.Untimed,
+		TimerMinutes:   req.DurationMinutes,
+		Mode:           req.Mode,
+		ExcludeOld:     req.IncludeOld != nil && !*req.IncludeOld,
+		Untimed:        req.Untimed,
+		RetryWrongFrom: req.RetryWrongFrom,
 	})
 	if err != nil {
 		respondError(c, err)

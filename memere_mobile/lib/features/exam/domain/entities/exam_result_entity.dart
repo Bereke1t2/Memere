@@ -18,6 +18,8 @@ class ExamResultEntity {
     required this.subjectBreakdown,
     this.mode = ExamMode.exam,
     this.includeOld = true,
+    this.startedAt,
+    this.retry = false,
   });
 
   final String attemptId;
@@ -37,6 +39,12 @@ class ExamResultEntity {
 
   /// False when old-curriculum questions were left out.
   final bool includeOld;
+
+  /// When the sitting began; with [submittedAt] it gives the time spent.
+  final DateTime? startedAt;
+
+  /// A practice sitting over only the questions missed before.
+  final bool retry;
 
   bool get isPractice => mode == ExamMode.practice;
 }

@@ -22,6 +22,9 @@ func (s *Service) attemptView(ctx context.Context, exam *entity.Exam, attempt *e
 	clientQs = clientQuestionsFor(attempt, clientQs)
 	expiresAt := attempt.StartedAt.Add(attemptDuration(exam, attempt))
 	view := s.buildView(exam, attempt, &expiresAt, clientQs)
+	if err := s.fillViewYears(ctx, exam, view); err != nil {
+		return nil, err
+	}
 	if attempt.IsPractice() && len(attempt.Checked) > 0 {
 		gradables, err := s.gradablesFor(ctx, exam, attempt)
 		if err != nil {
@@ -48,7 +51,7 @@ func (s *Service) buildView(exam *entity.Exam, attempt *entity.ExamAttempt, expi
 	}
 
 	total := exam.TotalMarks
-	if attempt.ExcludeOld {
+	if attempt.Trimmed() {
 		total = 0
 		for _, q := range clientQs {
 			total += q.Marks
@@ -101,6 +104,9 @@ func (s *Service) gradeView(ctx context.Context, exam *entity.Exam, attempt *ent
 	core := grading.Grade(gradables, sub)
 	res := s.result(exam, attempt, core)
 	res.SubmittedAt = attempt.SubmittedAt
+	if err := s.fillResultYears(ctx, exam, res); err != nil {
+		return nil, err
+	}
 	return res, nil
 }
 
@@ -164,6 +170,7 @@ func (s *Service) result(exam *entity.Exam, attempt *entity.ExamAttempt, core gr
 			Type:             o.Type,
 			Subject:          o.Subject,
 			Topic:            o.Topic,
+			Chapter:          o.Chapter,
 			Correct:          o.Correct,
 			MarksAwarded:     o.MarksAwarded,
 			MarksPossible:    o.MarksPossible,
@@ -182,13 +189,15 @@ func (s *Service) result(exam *entity.Exam, attempt *entity.ExamAttempt, core gr
 	// A sitting without the old-curriculum questions is out of fewer marks,
 	// so the pass mark shrinks in step.
 	passMarks := exam.PassMarks
-	if attempt.ExcludeOld && exam.TotalMarks > 0 && core.Total != exam.TotalMarks {
+	if attempt.Trimmed() && exam.TotalMarks > 0 && core.Total != exam.TotalMarks {
 		passMarks = int(math.Ceil(float64(exam.PassMarks) * float64(core.Total) / float64(exam.TotalMarks)))
 	}
 
 	return &ExamResult{
 		Mode:             attempt.Mode,
 		IncludeOld:       !attempt.ExcludeOld,
+		StartedAt:        attempt.StartedAt,
+		Retry:            len(attempt.OnlyQuestions) > 0,
 		AttemptID:        attempt.ID,
 		ExamID:           exam.ID,
 		Status:           attempt.Status,

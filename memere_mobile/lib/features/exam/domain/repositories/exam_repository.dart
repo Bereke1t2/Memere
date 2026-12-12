@@ -33,6 +33,7 @@ abstract class ExamRepository {
     ExamMode mode = ExamMode.exam,
     bool includeOld = true,
     bool untimed = false,
+    String? retryWrongFrom,
   });
 
   /// Checks one answer in a practice attempt. The answer is locked after.

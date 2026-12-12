@@ -470,6 +470,7 @@ class ExamAttemptNotifier
       attemptId: localId,
       mode: attempt.mode,
       includeOld: attempt.includeOld,
+      startedAt: attempt.startedAt,
     );
 
     final store = ref.read(offlineAttemptStoreProvider);

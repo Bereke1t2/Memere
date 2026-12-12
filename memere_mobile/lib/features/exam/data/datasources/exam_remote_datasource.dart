@@ -32,6 +32,7 @@ abstract class ExamRemoteDataSource {
     ExamMode mode = ExamMode.exam,
     bool includeOld = true,
     bool untimed = false,
+    String? retryWrongFrom,
   });
 
   /// Checks one answer in a practice attempt. The answer is locked after.
@@ -129,6 +130,7 @@ class ExamRemoteDataSourceImpl implements ExamRemoteDataSource {
     ExamMode mode = ExamMode.exam,
     bool includeOld = true,
     bool untimed = false,
+    String? retryWrongFrom,
   }) async {
     final response = await _client.post<Map<String, dynamic>>(
       '/mock-exams/$examId/start',
@@ -137,6 +139,7 @@ class ExamRemoteDataSourceImpl implements ExamRemoteDataSource {
         if (mode != ExamMode.exam) 'mode': mode.wire,
         if (!includeOld) 'include_old': false,
         if (untimed) 'untimed': true,
+        if (retryWrongFrom != null) 'retry_wrong_from': retryWrongFrom,
       },
     );
     final data = response.data;

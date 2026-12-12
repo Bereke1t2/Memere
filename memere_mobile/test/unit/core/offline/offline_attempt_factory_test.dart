@@ -129,4 +129,37 @@ void main() {
       expect(attempt.hasTimer, isFalse);
     });
   });
+
+  test('a downloaded chapter question keeps its source year', () {
+    final q = OfflineQuestion.fromJson({
+      'id': 'q1',
+      'text': 'Which organelle makes ATP?',
+      'type': 'multiple_choice',
+      'points': 1,
+      'order_index': 0,
+      'chapter': 'Grade 11 Unit 2: The cell',
+      'source_year': 2015,
+      'answers': [
+        {'id': 'a', 'text': 'Mitochondria', 'order_index': 0, 'is_correct': true},
+      ],
+    });
+    expect(q.sourceYear, 2015);
+    expect(OfflineQuestion.fromJson(q.toJson()).sourceYear, 2015);
+
+    final attempt = buildLocalExamAttempt(
+      OfflineExam(
+        id: 'bio-u2',
+        title: 'Biology · Grade 11 · Unit 2',
+        subject: 'Biology',
+        grade: 11,
+        durationMinutes: 10,
+        totalMarks: 1,
+        passMarks: 1,
+        questions: [q],
+        downloadedAt: DateTime.parse('2026-12-01T00:00:00.000Z'),
+      ),
+      attemptId: 'local-2',
+    );
+    expect(attempt.questions.single.sourceYear, 2015);
+  });
 }

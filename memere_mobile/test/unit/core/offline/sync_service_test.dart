@@ -336,6 +336,7 @@ class _FakeExamRepository implements ExamRepository {
     ExamMode mode = ExamMode.exam,
     bool includeOld = true,
     bool untimed = false,
+    String? retryWrongFrom,
   }) async {
     startCalls++;
     return startResult ??
