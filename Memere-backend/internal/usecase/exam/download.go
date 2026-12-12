@@ -27,14 +27,16 @@ type ExamDownload struct {
 // DownloadQuestion is one exam question with its per-exam marks, full answer key,
 // and explanation for on-device grading while offline.
 type DownloadQuestion struct {
-	ID          uuid.UUID
-	Text        string
-	Type        entity.QuestionType
-	Marks       int
-	OrderIndex  int
-	Subject     *string
-	Topic       *string
-	Chapter     *string
+	ID         uuid.UUID
+	Text       string
+	Type       entity.QuestionType
+	Marks      int
+	OrderIndex int
+	Subject    *string
+	Topic      *string
+	Chapter    *string
+	// SourceYear is the exam year a chapter exam's question came from.
+	SourceYear  *int
 	Explanation *string
 	ImageURL    *string
 	Answers     []DownloadAnswer
@@ -66,6 +68,15 @@ func (s *Service) GetExamForDownload(ctx context.Context, actor *Actor, examID u
 		return nil, err
 	}
 
+	ids := make([]uuid.UUID, len(gradables))
+	for i, g := range gradables {
+		ids[i] = g.ID
+	}
+	years, err := s.sourceYears(ctx, exam, ids)
+	if err != nil {
+		return nil, err
+	}
+
 	out := &ExamDownload{Exam: exam, Questions: make([]DownloadQuestion, 0, len(gradables))}
 	for qi, g := range gradables {
 		answers := make([]DownloadAnswer, len(g.Answers))
@@ -77,6 +88,10 @@ func (s *Service) GetExamForDownload(ctx context.Context, actor *Actor, examID u
 				IsCorrect:  a.IsCorrect,
 			}
 		}
+		var year *int
+		if y, ok := years[g.ID]; ok {
+			year = &y
+		}
 		out.Questions = append(out.Questions, DownloadQuestion{
 			ID:          g.ID,
 			Text:        g.Text,
@@ -86,6 +101,7 @@ func (s *Service) GetExamForDownload(ctx context.Context, actor *Actor, examID u
 			Subject:     g.Subject,
 			Topic:       g.Topic,
 			Chapter:     g.Chapter,
+			SourceYear:  year,
 			Explanation: g.Explanation,
 			ImageURL:    g.ImageURL,
 			Answers:     answers,

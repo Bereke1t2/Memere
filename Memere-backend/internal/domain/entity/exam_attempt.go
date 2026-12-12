@@ -29,6 +29,9 @@ type ExamAttempt struct {
 	ExcludeOld bool
 	// Untimed is true for a practice sitting with no timer shown.
 	Untimed bool
+	// OnlyQuestions limits the sitting to these questions, such as a retry of
+	// the ones the student got wrong. Empty means every question.
+	OnlyQuestions []uuid.UUID
 	// Checked holds the practice answers already checked, by question id.
 	// They are locked: later saves cannot change them.
 	Checked   map[string]any
@@ -51,6 +54,9 @@ const (
 // IsPractice reports whether the attempt is a practice sitting.
 func (a *ExamAttempt) IsPractice() bool { return a.Mode == ModePractice }
 
+// Trimmed reports whether the sitting leaves out some of the exam's questions.
+func (a *ExamAttempt) Trimmed() bool { return a.ExcludeOld || len(a.OnlyQuestions) > 0 }
+
 // Counts reports whether the attempt counts toward points and rankings: only
 // exam-mode attempts over the full question set do.
-func (a *ExamAttempt) Counts() bool { return !a.IsPractice() && !a.ExcludeOld }
+func (a *ExamAttempt) Counts() bool { return !a.IsPractice() && !a.Trimmed() }

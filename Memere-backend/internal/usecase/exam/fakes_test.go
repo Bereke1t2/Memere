@@ -53,6 +53,19 @@ type fakeExamRepo struct {
 	links     map[uuid.UUID][]*entity.ExamQuestion         // by examID
 	questions map[uuid.UUID]repository.QuestionWithAnswers // by questionID (bank)
 	examQs    map[uuid.UUID][]uuid.UUID                    // examID -> ordered questionIDs
+	years     map[uuid.UUID]int                            // questionID -> source year
+}
+
+func (f *fakeExamRepo) SourceYears(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[uuid.UUID]int{}
+	for _, id := range ids {
+		if y, ok := f.years[id]; ok {
+			out[id] = y
+		}
+	}
+	return out, nil
 }
 
 func newFakeExamRepo() *fakeExamRepo {
@@ -61,6 +74,7 @@ func newFakeExamRepo() *fakeExamRepo {
 		links:     map[uuid.UUID][]*entity.ExamQuestion{},
 		questions: map[uuid.UUID]repository.QuestionWithAnswers{},
 		examQs:    map[uuid.UUID][]uuid.UUID{},
+		years:     map[uuid.UUID]int{},
 	}
 }
 

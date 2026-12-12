@@ -56,15 +56,17 @@ func (r *ExamAttemptRepo) Create(ctx context.Context, a *entity.ExamAttempt) err
 	}
 	if _, err := connFor(ctx, r.pool).Exec(ctx,
 		`UPDATE courses.exam_attempts
-		 SET duration_minutes = $2, mode = $3, include_old = $4, timed = $5
+		 SET duration_minutes = $2, mode = $3, include_old = $4, timed = $5, question_ids = $6
 		 WHERE id = $1`,
-		toPgUUID(a.ID), timer, string(mode), !want.ExcludeOld, !want.Untimed); err != nil {
+		toPgUUID(a.ID), timer, string(mode), !want.ExcludeOld, !want.Untimed,
+		pgUUIDsOrNil(want.OnlyQuestions)); err != nil {
 		return apperror.Internal(err)
 	}
 	a.DurationMinutes = want.DurationMinutes
 	a.Mode = mode
 	a.ExcludeOld = want.ExcludeOld
 	a.Untimed = want.Untimed
+	a.OnlyQuestions = want.OnlyQuestions
 	return nil
 }
 
@@ -145,7 +147,7 @@ func (r *ExamAttemptRepo) ListExpired(ctx context.Context, now time.Time, limit 
 	rows, err := connFor(ctx, r.pool).Query(ctx, `
 SELECT a.id, a.exam_id, a.student_id, a.started_at, a.submitted_at, a.score, a.percentage,
        a.answers_snapshot, a.status, a.created_at, a.updated_at, a.duration_minutes,
-       a.mode, a.include_old, a.timed, a.checked_answers
+       a.mode, a.include_old, a.timed, a.checked_answers, a.question_ids
 FROM courses.exam_attempts a
 JOIN courses.exams e ON e.id = a.exam_id
 WHERE a.status = 'in_progress'
@@ -163,9 +165,10 @@ LIMIT $2`, pgTimestamptzValue(now), int32(limit))
 		var mode string
 		var includeOld, timed bool
 		var checked []byte
+		var only []pgtype.UUID
 		if err := rows.Scan(&row.ID, &row.ExamID, &row.StudentID, &row.StartedAt, &row.SubmittedAt,
 			&row.Score, &row.Percentage, &row.AnswersSnapshot, &row.Status, &row.CreatedAt,
-			&row.UpdatedAt, &timer, &mode, &includeOld, &timed, &checked); err != nil {
+			&row.UpdatedAt, &timer, &mode, &includeOld, &timed, &checked, &only); err != nil {
 			return nil, apperror.Internal(err)
 		}
 		a := examAttemptFromRow(row)
@@ -173,6 +176,7 @@ LIMIT $2`, pgTimestamptzValue(now), int32(limit))
 		a.ExcludeOld = !includeOld
 		a.Untimed = !timed
 		a.Checked = fromJSONB(checked)
+		a.OnlyQuestions = fromPgUUIDs(only)
 		if timer != nil {
 			v := int(*timer)
 			a.DurationMinutes = &v
@@ -189,7 +193,7 @@ LIMIT $2`, pgTimestamptzValue(now), int32(limit))
 // mode, question set) and the practice answers already checked.
 func (r *ExamAttemptRepo) withExtras(ctx context.Context, a *entity.ExamAttempt) (*entity.ExamAttempt, error) {
 	rows, err := connFor(ctx, r.pool).Query(ctx,
-		`SELECT duration_minutes, mode, include_old, timed, checked_answers
+		`SELECT duration_minutes, mode, include_old, timed, checked_answers, question_ids
 		 FROM courses.exam_attempts WHERE id = $1`, toPgUUID(a.ID))
 	if err != nil {
 		return nil, apperror.Internal(err)
@@ -200,7 +204,8 @@ func (r *ExamAttemptRepo) withExtras(ctx context.Context, a *entity.ExamAttempt)
 		var mode string
 		var includeOld, timed bool
 		var checked []byte
-		if err := rows.Scan(&timer, &mode, &includeOld, &timed, &checked); err != nil {
+		var only []pgtype.UUID
+		if err := rows.Scan(&timer, &mode, &includeOld, &timed, &checked, &only); err != nil {
 			return nil, apperror.Internal(err)
 		}
 		if timer != nil {
@@ -211,6 +216,7 @@ func (r *ExamAttemptRepo) withExtras(ctx context.Context, a *entity.ExamAttempt)
 		a.ExcludeOld = !includeOld
 		a.Untimed = !timed
 		a.Checked = fromJSONB(checked)
+		a.OnlyQuestions = fromPgUUIDs(only)
 	}
 	return a, rows.Err()
 }
@@ -425,7 +431,31 @@ func keepExtras(before, fresh *entity.ExamAttempt) *entity.ExamAttempt {
 	fresh.ExcludeOld = before.ExcludeOld
 	fresh.Untimed = before.Untimed
 	fresh.Checked = before.Checked
+	fresh.OnlyQuestions = before.OnlyQuestions
 	return fresh
+}
+
+// pgUUIDsOrNil turns ids into a UUID[] value; empty is NULL.
+func pgUUIDsOrNil(ids []uuid.UUID) []pgtype.UUID {
+	if len(ids) == 0 {
+		return nil
+	}
+	out := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = toPgUUID(id)
+	}
+	return out
+}
+
+func fromPgUUIDs(ids []pgtype.UUID) []uuid.UUID {
+	if len(ids) == 0 {
+		return nil
+	}
+	out := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = fromPgUUID(id)
+	}
+	return out
 }
 
 func examAttemptFromRow(row sqlcgen.CoursesExamAttempt) *entity.ExamAttempt {

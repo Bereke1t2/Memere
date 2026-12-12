@@ -56,6 +56,7 @@ type QuestionOutcome struct {
 	Type             entity.QuestionType
 	Subject          *string
 	Topic            *string
+	Chapter          *string
 	Correct          bool
 	MarksAwarded     int
 	MarksPossible    int
@@ -109,6 +110,7 @@ func Grade(questions []GradableQuestion, sub Submitted) Result {
 			Type:             q.Type,
 			Subject:          q.Subject,
 			Topic:            q.Topic,
+			Chapter:          q.Chapter,
 			Correct:          ok,
 			MarksAwarded:     awarded,
 			MarksPossible:    q.Marks,

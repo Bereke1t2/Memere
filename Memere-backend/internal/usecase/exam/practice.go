@@ -2,6 +2,8 @@ package exam
 
 import (
 	"context"
+	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -23,6 +25,9 @@ type StartOptions struct {
 	ExcludeOld bool
 	// Untimed runs a practice sitting with no timer shown.
 	Untimed bool
+	// RetryWrongFrom starts a practice sitting over only the questions the
+	// student got wrong in this graded attempt of the same exam.
+	RetryWrongFrom *uuid.UUID
 }
 
 func (o StartOptions) mode() (entity.AttemptMode, error) {
@@ -35,29 +40,40 @@ func (o StartOptions) mode() (entity.AttemptMode, error) {
 	default:
 		return "", apperror.BadRequest(`mode must be "exam" or "practice"`, nil)
 	}
+	if o.RetryWrongFrom != nil {
+		// A retry is for learning, so it always shows the answers.
+		mode = entity.ModePractice
+	}
 	if o.Untimed && mode != entity.ModePractice {
 		return "", apperror.BadRequest("only practice can run without a timer", nil)
 	}
 	return mode, nil
 }
 
-// inQuestionSet reports whether a question with this unit tag belongs to the
-// attempt: every question does, unless old-curriculum ones were left out.
-func inQuestionSet(a *entity.ExamAttempt, chapter *string) bool {
-	if a == nil || !a.ExcludeOld {
+// inQuestionSet reports whether a question belongs to the attempt: every
+// question does, unless the sitting is limited to some questions or leaves
+// out old-curriculum ones (those with no unit tag).
+func inQuestionSet(a *entity.ExamAttempt, id uuid.UUID, chapter *string) bool {
+	if a == nil {
 		return true
 	}
-	return chapter != nil && strings.TrimSpace(*chapter) != ""
+	if len(a.OnlyQuestions) > 0 && !slices.Contains(a.OnlyQuestions, id) {
+		return false
+	}
+	if a.ExcludeOld && (chapter == nil || strings.TrimSpace(*chapter) == "") {
+		return false
+	}
+	return true
 }
 
 // clientQuestionsFor keeps the questions that belong to the attempt.
 func clientQuestionsFor(a *entity.ExamAttempt, qs []repository.ClientExamQuestion) []repository.ClientExamQuestion {
-	if a == nil || !a.ExcludeOld {
+	if a == nil || !a.Trimmed() {
 		return qs
 	}
 	out := make([]repository.ClientExamQuestion, 0, len(qs))
 	for _, q := range qs {
-		if inQuestionSet(a, q.Chapter) {
+		if inQuestionSet(a, q.QuestionID, q.Chapter) {
 			out = append(out, q)
 		}
 	}
@@ -68,12 +84,12 @@ func clientQuestionsFor(a *entity.ExamAttempt, qs []repository.ClientExamQuestio
 // less the old-curriculum ones when the student left them out.
 func (s *Service) gradablesFor(ctx context.Context, exam *entity.Exam, a *entity.ExamAttempt) ([]grading.GradableQuestion, error) {
 	all, err := s.loadGradables(ctx, exam.ID)
-	if err != nil || a == nil || !a.ExcludeOld {
+	if err != nil || a == nil || !a.Trimmed() {
 		return all, err
 	}
 	out := make([]grading.GradableQuestion, 0, len(all))
 	for _, g := range all {
-		if inQuestionSet(a, g.Chapter) {
+		if inQuestionSet(a, g.ID, g.Chapter) {
 			out = append(out, g)
 		}
 	}
@@ -188,4 +204,38 @@ func (s *Service) CheckAnswer(ctx context.Context, actor *Actor, attemptID, ques
 
 	res := checkOne(*question, stored)
 	return &res, nil
+}
+
+// wrongQuestions returns the questions the student did not get right in a
+// graded attempt, in exam order, for a retry. Unanswered questions count as
+// wrong. Only the student's own graded attempts of this exam can be retried.
+func (s *Service) wrongQuestions(ctx context.Context, actor *Actor, exam *entity.Exam, attemptID uuid.UUID) ([]uuid.UUID, error) {
+	if actor == nil {
+		return nil, apperror.Unauthorized("sign in to retry your wrong answers", nil)
+	}
+	src, err := s.attempts.FindByID(ctx, attemptID, actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if src.ExamID != exam.ID {
+		return nil, apperror.BadRequest("that attempt is for a different exam", nil)
+	}
+	if src.Status == entity.AttemptInProgress {
+		return nil, apperror.New(http.StatusConflict, "INVALID_ATTEMPT_STATE", "finish the attempt before retrying it", nil)
+	}
+	gradables, err := s.gradablesFor(ctx, exam, src)
+	if err != nil {
+		return nil, err
+	}
+	res := grading.Grade(gradables, parseSubmitted(gradables, answersFromSnapshot(src.AnswersSnapshot)))
+	var wrong []uuid.UUID
+	for _, o := range res.Outcomes {
+		if !o.Correct {
+			wrong = append(wrong, o.QuestionID)
+		}
+	}
+	if len(wrong) == 0 {
+		return nil, apperror.BadRequest("you got every question right, so there is nothing to retry", nil)
+	}
+	return wrong, nil
 }

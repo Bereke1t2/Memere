@@ -47,6 +47,7 @@ type DownloadQuestionResponse struct {
 	Subject     *string                  `json:"subject"`
 	Topic       *string                  `json:"topic"`
 	Chapter     *string                  `json:"chapter,omitempty"`
+	SourceYear  *int                     `json:"source_year,omitempty"`
 	Explanation *string                  `json:"explanation"`
 	ImageURL    *string                  `json:"image_url,omitempty"`
 	Answers     []DownloadAnswerResponse `json:"answers"`
@@ -140,6 +141,7 @@ func NewExamDownloadResponse(d *exam.ExamDownload) ExamDownloadResponse {
 			Subject:     q.Subject,
 			Topic:       q.Topic,
 			Chapter:     q.Chapter,
+			SourceYear:  q.SourceYear,
 			Explanation: q.Explanation,
 			ImageURL:    q.ImageURL,
 			Answers:     answers,

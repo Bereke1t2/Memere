@@ -143,6 +143,13 @@ func (s *Service) StartExamWithOptions(ctx context.Context, actor *Actor, examID
 		return nil, err
 	}
 
+	var only []uuid.UUID
+	if opts.RetryWrongFrom != nil {
+		if only, err = s.wrongQuestions(ctx, actor, exam, *opts.RetryWrongFrom); err != nil {
+			return nil, err
+		}
+	}
+
 	if actor != nil {
 		if existing, err := s.attempts.GetActive(ctx, actor.UserID, examID); err == nil {
 			if s.expired(exam, existing) {
@@ -170,8 +177,9 @@ func (s *Service) StartExamWithOptions(ctx context.Context, actor *Actor, examID
 		Mode:            mode,
 		// Chapter exams hold only current-curriculum questions, so leaving
 		// out old ones changes nothing there.
-		ExcludeOld: opts.ExcludeOld && exam.Chapter == nil,
-		Untimed:    opts.Untimed,
+		ExcludeOld:    opts.ExcludeOld && exam.Chapter == nil,
+		Untimed:       opts.Untimed,
+		OnlyQuestions: only,
 	}
 	if opts.Untimed {
 		// No timer is shown, but the server still closes the sitting.
@@ -184,7 +192,7 @@ func (s *Service) StartExamWithOptions(ctx context.Context, actor *Actor, examID
 		return nil, err
 	}
 	clientQs = clientQuestionsFor(attempt, clientQs)
-	if len(clientQs) == 0 && attempt.ExcludeOld {
+	if len(clientQs) == 0 && attempt.Trimmed() {
 		return nil, apperror.BadRequest("this exam has no questions from the new curriculum", nil)
 	}
 
@@ -201,6 +209,9 @@ func (s *Service) StartExamWithOptions(ctx context.Context, actor *Actor, examID
 	// on the in-memory entity so the view can report remaining time.
 	attempt.SubmittedAt = nil
 	view := s.buildView(exam, attempt, &expiresAt, clientQs)
+	if err := s.fillViewYears(ctx, exam, view); err != nil {
+		return nil, err
+	}
 	return view, nil
 }
 
@@ -392,6 +403,8 @@ func (s *Service) finalize(ctx context.Context, exam *entity.Exam, attempt *enti
 
 	res := s.result(exam, attempt, core)
 	res.SubmittedAt = &now
+	// The year tags are extras: a failed lookup must not undo a graded submit.
+	_ = s.fillResultYears(ctx, exam, res)
 	return res, true, nil
 }
 

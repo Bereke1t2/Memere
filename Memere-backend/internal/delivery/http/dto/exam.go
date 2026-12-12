@@ -145,6 +145,7 @@ type ExamQuestionClientResponse struct {
 	Subject    *string                `json:"subject"`
 	Topic      *string                `json:"topic"`
 	Chapter    *string                `json:"chapter,omitempty"`
+	SourceYear *int                   `json:"source_year,omitempty"`
 	ImageURL   *string                `json:"image_url,omitempty"`
 	Answers    []AnswerClientResponse `json:"answers"`
 }
@@ -185,6 +186,7 @@ func NewStartExamResponse(v *exam.ExamAttemptClientView) StartExamResponse {
 			Subject:    q.Subject,
 			Topic:      q.Topic,
 			Chapter:    q.Chapter,
+			SourceYear: q.SourceYear,
 			ImageURL:   q.ImageURL,
 			Answers:    answers,
 		})
@@ -270,6 +272,8 @@ type ExamQuestionFeedbackResponse struct {
 	Type             string                   `json:"type"`
 	Subject          *string                  `json:"subject,omitempty"`
 	Topic            *string                  `json:"topic,omitempty"`
+	Chapter          *string                  `json:"chapter,omitempty"`
+	SourceYear       *int                     `json:"source_year,omitempty"`
 	Correct          bool                     `json:"correct"`
 	MarksAwarded     int                      `json:"marks_awarded"`
 	MarksPossible    int                      `json:"marks_possible"`
@@ -296,6 +300,10 @@ type ExamResultResponse struct {
 	SubjectBreakdown map[string]SubjectScoreResponse `json:"subject_breakdown"`
 	Mode             string                          `json:"mode"`
 	IncludeOld       bool                            `json:"include_old"`
+	StartedAt        time.Time                       `json:"started_at"`
+	// Retry is true for a practice sitting over only the questions missed
+	// in an earlier attempt.
+	Retry bool `json:"retry"`
 }
 
 // NewExamResultResponse maps a graded exam result to its response.
@@ -317,6 +325,8 @@ func NewExamResultResponse(r *exam.ExamResult) ExamResultResponse {
 			Type:             string(f.Type),
 			Subject:          f.Subject,
 			Topic:            f.Topic,
+			Chapter:          f.Chapter,
+			SourceYear:       f.SourceYear,
 			Correct:          f.Correct,
 			MarksAwarded:     f.MarksAwarded,
 			MarksPossible:    f.MarksPossible,
@@ -345,6 +355,8 @@ func NewExamResultResponse(r *exam.ExamResult) ExamResultResponse {
 		SubjectBreakdown: breakdown,
 		Mode:             modeOrExam(r.Mode),
 		IncludeOld:       r.IncludeOld,
+		StartedAt:        r.StartedAt,
+		Retry:            r.Retry,
 	}
 }
 
@@ -396,4 +408,7 @@ type StartExamRequest struct {
 	IncludeOld *bool `json:"include_old"`
 	// Untimed runs a practice sitting with no timer shown.
 	Untimed bool `json:"untimed"`
+	// RetryWrongFrom starts a practice sitting over only the questions the
+	// student missed in this earlier attempt of the same exam.
+	RetryWrongFrom *uuid.UUID `json:"retry_wrong_from"`
 }
