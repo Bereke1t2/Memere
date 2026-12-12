@@ -75,6 +75,7 @@ class OfflineQuestion {
     this.topic,
     this.chapter,
     this.sourceYear,
+    this.oldChapter,
     this.explanation,
     this.imageUrl,
   });
@@ -94,6 +95,10 @@ class OfflineQuestion {
   /// On a chapter exam, the exam year (E.C.) the question came from. Older
   /// downloads lack it until downloaded again.
   final int? sourceYear;
+
+  /// For a question only in the old curriculum, its old grade and unit, like
+  /// "Grade 12 Unit 1". Older downloads lack it.
+  final String? oldChapter;
   final String? explanation;
 
   /// A figure the question refers to. It is fetched over the network (and then
@@ -114,6 +119,7 @@ class OfflineQuestion {
         topic: hstrOrNull(json['topic']),
         chapter: hstrOrNull(json['chapter']),
         sourceYear: hintOrNull(json['source_year']),
+        oldChapter: hstrOrNull(json['old_chapter']),
         explanation: hstrOrNull(json['explanation']),
         imageUrl: hstrOrNull(json['image_url']),
         answers: hlist(json['answers'], OfflineAnswer.fromJson),
@@ -129,6 +135,7 @@ class OfflineQuestion {
         'topic': topic,
         'chapter': chapter,
         'source_year': sourceYear,
+        'old_chapter': oldChapter,
         'explanation': explanation,
         'image_url': imageUrl,
         'answers': answers.map((a) => a.toJson()).toList(),

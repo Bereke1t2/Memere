@@ -260,6 +260,7 @@ func NewRouter(deps Deps) *gin.Engine {
 		exams.GET("", requireAuth, teacherOrAdmin, deps.Exams.ListExamsForAuthoring)
 		exams.POST("/import", requireAuth, teacherOrAdmin, deps.Exams.ImportExam)
 		exams.POST("/import/check", requireAuth, teacherOrAdmin, deps.Exams.CheckImportDuplicates)
+		exams.POST("/import/tags", requireAuth, teacherOrAdmin, deps.Exams.UpdateImportTags)
 		exams.POST("/:id/questions", requireAuth, teacherOrAdmin, deps.Exams.AddQuestion)
 		// Authoring read: questions WITH answer keys, for the editor. Teacher/admin
 		// only — the student path is GET /mock-exams/:id, which is key-free.

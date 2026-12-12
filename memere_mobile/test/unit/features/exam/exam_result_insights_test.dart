@@ -42,6 +42,30 @@ void main() {
     expect(scores.last.earned, 1);
   });
 
+  test('old questions count under their old grade when they have one', () {
+    ExamQuestionFeedbackEntity old(String? oldChapter, {required bool right}) =>
+        ExamQuestionFeedbackEntity(
+          questionId: 'old-$oldChapter-$right',
+          oldChapter: oldChapter,
+          correct: right,
+          marksAwarded: right ? 1 : 0,
+          marksPossible: 1,
+          selectedAnswers: const [],
+          correctAnswerIds: const [],
+        );
+    final scores = scoresByGrade([
+      q(_u1, right: true),
+      old('Grade 12 Unit 1', right: false),
+      old('Grade 10 Unit 2', right: true),
+      old(null, right: true),
+    ]);
+    expect(
+        scores.map((s) => s.key), ['Grade 10', 'Grade 12', oldCurriculumLabel]);
+    expect(scores[1].earned, 1);
+    expect(scores[1].possible, 2);
+    expect(scores.last.possible, 1);
+  });
+
   test('weakest units skip perfect ones and single slips', () {
     final units = weakestUnits([
       q(_u1, right: false),

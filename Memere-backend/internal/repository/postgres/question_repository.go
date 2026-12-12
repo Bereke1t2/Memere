@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -48,9 +49,12 @@ func (r *QuestionRepo) Create(ctx context.Context, q *entity.Question, answers [
 	if err != nil {
 		return apperror.Internal(err)
 	}
-	imageURL := q.ImageURL
+	imageURL, oldChapter := q.ImageURL, q.OldChapter
 	*q = *questionFromRow(row)
 	if err := setQuestionImage(ctx, connFor(ctx, r.pool), q, imageURL); err != nil {
+		return err
+	}
+	if err := setQuestionOldChapter(ctx, connFor(ctx, r.pool), q, oldChapter); err != nil {
 		return err
 	}
 
@@ -222,6 +226,51 @@ func questionImages(ctx context.Context, db dbTX, ids []uuid.UUID) (map[uuid.UUI
 			return nil, apperror.Internal(err)
 		}
 		out[fromPgUUID(id)] = url
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return out, nil
+}
+
+// setQuestionOldChapter stores the old-curriculum unit, by hand like image_url.
+func setQuestionOldChapter(ctx context.Context, db dbTX, q *entity.Question, oldChapter *string) error {
+	if oldChapter == nil || strings.TrimSpace(*oldChapter) == "" {
+		return nil
+	}
+	v := strings.TrimSpace(*oldChapter)
+	if _, err := db.Exec(ctx, `UPDATE courses.questions SET old_chapter = $2 WHERE id = $1`, toPgUUID(q.ID), v); err != nil {
+		return apperror.Internal(err)
+	}
+	q.OldChapter = &v
+	return nil
+}
+
+// questionOldChapters returns the old-curriculum unit of every given question
+// that has one.
+func questionOldChapters(ctx context.Context, db dbTX, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	out := map[uuid.UUID]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	pgIDs := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		pgIDs[i] = toPgUUID(id)
+	}
+	rows, err := db.Query(ctx,
+		`SELECT id, old_chapter FROM courses.questions
+		  WHERE id = ANY($1) AND old_chapter IS NOT NULL AND btrim(old_chapter) <> ''`, pgIDs)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id pgtype.UUID
+		var v string
+		if err := rows.Scan(&id, &v); err != nil {
+			return nil, apperror.Internal(err)
+		}
+		out[fromPgUUID(id)] = v
 	}
 	if err := rows.Err(); err != nil {
 		return nil, apperror.Internal(err)

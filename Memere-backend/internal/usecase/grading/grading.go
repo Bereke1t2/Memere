@@ -40,6 +40,9 @@ type GradableQuestion struct {
 	ImageURL    *string
 	// Chapter is the question's unit tag, like "Grade 12 Unit 3: Ecology".
 	Chapter *string
+	// OldChapter is the old-curriculum unit of a question only in the old
+	// curriculum, like "Grade 12 Unit 1".
+	OldChapter *string
 }
 
 // Submitted is the student's response set: selected option IDs per question
@@ -57,6 +60,7 @@ type QuestionOutcome struct {
 	Subject          *string
 	Topic            *string
 	Chapter          *string
+	OldChapter       *string
 	Correct          bool
 	MarksAwarded     int
 	MarksPossible    int
@@ -111,6 +115,7 @@ func Grade(questions []GradableQuestion, sub Submitted) Result {
 			Subject:          q.Subject,
 			Topic:            q.Topic,
 			Chapter:          q.Chapter,
+			OldChapter:       q.OldChapter,
 			Correct:          ok,
 			MarksAwarded:     awarded,
 			MarksPossible:    q.Marks,

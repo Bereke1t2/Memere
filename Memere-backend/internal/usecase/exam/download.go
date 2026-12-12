@@ -35,6 +35,7 @@ type DownloadQuestion struct {
 	Subject    *string
 	Topic      *string
 	Chapter    *string
+	OldChapter *string
 	// SourceYear is the exam year a chapter exam's question came from.
 	SourceYear  *int
 	Explanation *string
@@ -101,6 +102,7 @@ func (s *Service) GetExamForDownload(ctx context.Context, actor *Actor, examID u
 			Subject:     g.Subject,
 			Topic:       g.Topic,
 			Chapter:     g.Chapter,
+			OldChapter:  g.OldChapter,
 			SourceYear:  year,
 			Explanation: g.Explanation,
 			ImageURL:    g.ImageURL,

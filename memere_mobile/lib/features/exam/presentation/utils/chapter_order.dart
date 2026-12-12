@@ -71,3 +71,14 @@ ChapterLabel parseChapter(String chapter) {
   }
   return ChapterLabel(grade: grade, unit: unit, title: rest);
 }
+
+/// The server's name for an old-curriculum chapter exam starts with this.
+const oldChapterPrefix = 'Old curriculum · ';
+
+/// The old grade and unit of an old-curriculum chapter exam, like
+/// "Grade 12 Unit 1", or null for any other chapter.
+String? oldChapterName(String? chapter) {
+  final c = chapter?.trim() ?? '';
+  if (!c.startsWith(oldChapterPrefix)) return null;
+  return c.substring(oldChapterPrefix.length).trim();
+}

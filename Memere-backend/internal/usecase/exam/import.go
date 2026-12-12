@@ -102,6 +102,7 @@ func (s *Service) ImportExam(ctx context.Context, actor *Actor, in ImportExamInp
 				Subject:     entity.NormalizeSubjectPtr(qIn.Subject),
 				Topic:       qIn.Topic,
 				Chapter:     qIn.Chapter,
+				OldChapter:  qIn.OldChapter,
 				ImageURL:    qIn.ImageURL,
 			}
 			answers := make([]*entity.Answer, len(qIn.Answers))

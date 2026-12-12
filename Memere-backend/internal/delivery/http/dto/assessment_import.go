@@ -53,7 +53,8 @@ type ImportQuestionRequest struct {
 	Subject     *string               `json:"subject"`
 	Topic       *string               `json:"topic"`
 	Chapter     *string               `json:"chapter"`
-	ImageURL    *string               `json:"image_url"` // a figure: the URL POST /question-images returned (exams only)
+	OldChapter  *string               `json:"old_chapter"` // old-curriculum unit, like "Grade 12 Unit 1"
+	ImageURL    *string               `json:"image_url"`   // a figure: the URL POST /question-images returned (exams only)
 	Answers     []ImportAnswerRequest `json:"answers"`
 	Options     []string              `json:"options"`
 	// Correct is the shorthand selector. It accepts a single value or an array of
@@ -240,6 +241,7 @@ func (r *ImportRequest) ToExamImport() (exam.ImportExamInput, error) {
 			Subject:     trimmedPtr(q.Subject),
 			Topic:       trimmedPtr(q.Topic),
 			Chapter:     trimmedPtr(q.Chapter),
+			OldChapter:  trimmedPtr(q.OldChapter),
 			ImageURL:    imageURL,
 			Answers:     opts,
 		}

@@ -657,6 +657,33 @@ func (h *ExamHandler) CheckImportDuplicates(c *gin.Context) {
 	respondJSON(c, http.StatusOK, &resp)
 }
 
+// UpdateImportTags handles POST /exams/import/tags → 200: re-reads an import
+// document that was already imported and stores its old-curriculum unit tags
+// on the matching existing questions. Nothing is created.
+func (h *ExamHandler) UpdateImportTags(c *gin.Context) {
+	var req dto.ImportRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, apperror.BadRequest("invalid import document", err))
+		return
+	}
+	in, err := req.ToExamImport()
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	report, err := h.svc.UpdateImportTags(c.Request.Context(), examActor(c), in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondJSON(c, http.StatusOK, gin.H{
+		"tagged":    report.Tagged,
+		"matched":   report.Matched,
+		"updated":   report.Updated,
+		"unmatched": report.Unmatched,
+	})
+}
+
 // ImportExam handles POST /exams/import → 201: a whole exam and its question
 // set from one uploaded document, created atomically with a derived total_marks.
 func (h *ExamHandler) ImportExam(c *gin.Context) {

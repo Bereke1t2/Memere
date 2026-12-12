@@ -26,6 +26,7 @@ import {
   AuthoredQuestionSchema,
   ImportResultSchema,
   ImportDuplicateReportSchema,
+  ImportTagReportSchema,
   ExamSchema,
   ExamListResponseSchema,
   ExamStatsSchema,
@@ -69,6 +70,7 @@ import {
   type ImportDocument,
   type ImportResult,
   type ImportDuplicateReport,
+  type ImportTagReport,
   type Exam,
   type CreateExamInput,
   type ExamStats,
@@ -666,6 +668,19 @@ export async function checkExamImportDuplicates(doc: ImportDocument): Promise<Im
     method: "POST",
     body: doc,
     schema: ImportDuplicateReportSchema,
+  });
+  return data!;
+}
+
+/**
+ * Stores the old-curriculum unit tags of an exam file that was already
+ * imported on the matching existing questions. Creates nothing.
+ */
+export async function updateExamImportTags(doc: ImportDocument): Promise<ImportTagReport> {
+  const data = await apiFetch("/exams/import/tags", {
+    method: "POST",
+    body: doc,
+    schema: ImportTagReportSchema,
   });
   return data!;
 }

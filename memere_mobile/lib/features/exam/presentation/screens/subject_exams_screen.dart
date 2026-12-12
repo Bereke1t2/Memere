@@ -8,6 +8,7 @@ import '../../domain/entities/mock_exam_entity.dart';
 import '../providers/exam_hub_providers.dart';
 import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
+import '../providers/exam_settings.dart';
 import '../utils/chapter_order.dart';
 import '../utils/exam_sort.dart';
 import '../widgets/exam_empty_state.dart';
@@ -89,7 +90,15 @@ class _SubjectTabs extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(examProgressByIdProvider);
-    final all = [...exams.chapters, ...exams.fullMocks];
+    // Old-curriculum chapter exams show only while the hub's switch is on.
+    final includeOld = ref.watch(includeOldProvider).valueOrNull ?? true;
+    final chapters = includeOld
+        ? exams.chapters
+        : [
+            for (final e in exams.chapters)
+              if (oldChapterName(e.chapter) == null) e,
+          ];
+    final all = [...chapters, ...exams.fullMocks];
     final done = all.where((e) => progress[e.id]?.isCompleted ?? false).length;
     final scores = [
       for (final e in all)
@@ -101,8 +110,7 @@ class _SubjectTabs extends ConsumerWidget {
 
     return DefaultTabController(
       length: 2,
-      initialIndex:
-          exams.chapters.isEmpty && exams.fullMocks.isNotEmpty ? 1 : 0,
+      initialIndex: chapters.isEmpty && exams.fullMocks.isNotEmpty ? 1 : 0,
       child: Column(
         children: [
           Padding(
@@ -161,7 +169,7 @@ class _SubjectTabs extends ConsumerWidget {
                 fontWeight: FontWeight.w800,
               ),
               tabs: [
-                Tab(height: 36, text: 'Chapters · ${exams.chapters.length}'),
+                Tab(height: 36, text: 'Chapters · ${chapters.length}'),
                 Tab(height: 36, text: 'Full mocks · ${exams.fullMocks.length}'),
               ],
             ),
@@ -171,7 +179,7 @@ class _SubjectTabs extends ConsumerWidget {
             child: TabBarView(
               children: [
                 _ChapterList(
-                  chapters: exams.chapters,
+                  chapters: chapters,
                   progress: progress,
                   onRefresh: onRefresh,
                 ),
@@ -225,13 +233,22 @@ class _ChapterListState extends ConsumerState<_ChapterList> {
 
     // Rows: a header each time the grade changes (chapter order only), then
     // that grade's chapters.
+    // Old-curriculum chapters come last, in a section of their own.
     final rows = <Object>[];
     if (sort.groupsByGrade) {
-      final grades = <int>{for (final e in sorted) chapterGrade(e)};
-      // With one grade there is nothing to fold.
-      final single = grades.length == 1;
+      final current = [
+        for (final e in sorted)
+          if (oldChapterName(e.chapter) == null) e,
+      ];
+      final old = [
+        for (final e in sorted)
+          if (oldChapterName(e.chapter) != null) e,
+      ];
+      final grades = <int>{for (final e in current) chapterGrade(e)};
+      // With one section there is nothing to fold.
+      final single = grades.length + (old.isEmpty ? 0 : 1) == 1;
       int? grade;
-      for (final exam in sorted) {
+      for (final exam in current) {
         final g = chapterGrade(exam);
         final open = single || _open.contains(g);
         if (g != grade) {
@@ -250,6 +267,20 @@ class _ChapterListState extends ConsumerState<_ChapterList> {
           );
         }
         if (open) rows.add(exam);
+      }
+      if (old.isNotEmpty) {
+        final open = single || _open.contains(_oldSection);
+        rows.add(
+          _GradeGroup(
+            grade: _oldSection,
+            name: 'Old curriculum',
+            total: old.length,
+            done: old.where((e) => progress[e.id]?.isCompleted ?? false).length,
+            open: open,
+            foldable: !single,
+          ),
+        );
+        if (open) rows.addAll(old);
       }
     } else {
       rows.addAll(sorted);
@@ -301,21 +332,26 @@ class _ChapterListState extends ConsumerState<_ChapterList> {
                   );
                 }
                 final exam = row as MockExamEntity;
-                final label = parseChapter(exam.chapter ?? '');
+                final oldName = oldChapterName(exam.chapter);
+                final label = parseChapter(oldName ?? exam.chapter ?? '');
                 final p = progress[exam.id];
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: ExamListTile(
                     exam: exam,
-                    title: label.title,
+                    // The pack has no old unit names, so an old chapter is
+                    // named by its old grade and unit.
+                    title: oldName ?? label.title,
                     badgeText: label.unit != null ? 'U${label.unit}' : null,
                     number: label.unit == null ? i : null,
-                    caption: sort.groupsByGrade
-                        ? (label.unit != null ? 'Unit ${label.unit}' : null)
-                        : [
-                            'Grade ${chapterGrade(exam)}',
-                            if (label.unit != null) 'Unit ${label.unit}',
-                          ].join(' · '),
+                    caption: oldName != null
+                        ? 'Old curriculum'
+                        : sort.groupsByGrade
+                            ? (label.unit != null ? 'Unit ${label.unit}' : null)
+                            : [
+                                'Grade ${chapterGrade(exam)}',
+                                if (label.unit != null) 'Unit ${label.unit}',
+                              ].join(' · '),
                     downloaded: downloaded.contains(exam.id),
                     progress: p,
                     // An open attempt resumes straight away; otherwise
@@ -331,9 +367,13 @@ class _ChapterListState extends ConsumerState<_ChapterList> {
   }
 }
 
+/// The fold key of the old-curriculum section, which has no grade.
+const _oldSection = -1;
+
 class _GradeGroup {
   const _GradeGroup({
     required this.grade,
+    this.name,
     required this.total,
     required this.done,
     this.open = true,
@@ -341,6 +381,9 @@ class _GradeGroup {
   });
 
   final int grade;
+
+  /// The section's name when it is not a grade.
+  final String? name;
   final int total;
   final int done;
 
@@ -384,7 +427,7 @@ class _GradeHeader extends StatelessWidget {
                   ),
                 ),
                 child: Text(
-                  'Grade ${group.grade}',
+                  group.name ?? 'Grade ${group.grade}',
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -445,7 +488,7 @@ class _GradeHeader extends StatelessWidget {
           : Semantics(
               button: true,
               expanded: group.open,
-              label: 'Grade ${group.grade}, $units',
+              label: '${group.name ?? 'Grade ${group.grade}'}, $units',
               child: Material(
                 color: AppColors.bgSecondary,
                 shape: RoundedRectangleBorder(

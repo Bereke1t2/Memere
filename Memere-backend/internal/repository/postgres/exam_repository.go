@@ -285,9 +285,16 @@ func (r *ExamRepo) GetExamWithQuestions(ctx context.Context, examID uuid.UUID) (
 	if err != nil {
 		return nil, err
 	}
+	olds, err := questionOldChapters(ctx, connFor(ctx, r.pool), ids)
+	if err != nil {
+		return nil, err
+	}
 	for _, qa := range questions {
 		if url, ok := images[qa.Question.ID]; ok {
 			qa.Question.ImageURL = &url
+		}
+		if old, ok := olds[qa.Question.ID]; ok {
+			qa.Question.OldChapter = &old
 		}
 	}
 
@@ -545,4 +552,17 @@ func (r *ExamRepo) SourceYears(ctx context.Context, questionIDs []uuid.UUID) (ma
 		return nil, apperror.Internal(err)
 	}
 	return out, nil
+}
+
+// SetOldChapters stores the old-curriculum unit of each question, by id.
+func (r *ExamRepo) SetOldChapters(ctx context.Context, tags map[uuid.UUID]string) error {
+	db := connFor(ctx, r.pool)
+	for id, tag := range tags {
+		if _, err := db.Exec(ctx,
+			`UPDATE courses.questions SET old_chapter = $2, updated_at = now() WHERE id = $1`,
+			toPgUUID(id), tag); err != nil {
+			return apperror.Internal(err)
+		}
+	}
+	return nil
 }
