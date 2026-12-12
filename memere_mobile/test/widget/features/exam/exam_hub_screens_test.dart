@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:memere_mobile/features/auth/presentation/providers/auth_state_provider.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_attempt_history_entity.dart';
 import 'package:memere_mobile/features/exam/domain/entities/exam_subject_entity.dart';
@@ -163,6 +164,53 @@ void main() {
     await tester.tap(find.text('Grade 11'));
     await tester.pumpAndSettle();
     expect(find.byType(ExamListTile), findsNothing);
+  });
+
+  testWidgets(
+      'old-curriculum chapters get their own section and follow the switch',
+      (tester) async {
+    final exams = SubjectExams(
+      chapters: [
+        _chapter('new', 'Grade 12 Unit 1: Sets'),
+        _chapter('old1', 'Old curriculum · Grade 11 Unit 2'),
+        _chapter('old2', 'Old curriculum · Grade 12 Unit 1'),
+      ],
+      fullMocks: const [],
+    );
+    Future<void> pump(bool includeOld) async {
+      SharedPreferences.setMockInitialValues({'exam_include_old': includeOld});
+      await tester.pumpWidget(Container());
+      await tester
+          .pumpWidget(_wrap(const SubjectExamsScreen(subject: 'Biology'), [
+        subjectExamsProvider('Biology').overrideWith((ref) async => exams),
+        myAllExamAttemptsProvider.overrideWith((ref) async => const []),
+      ]));
+      await tester.pumpAndSettle();
+    }
+
+    await pump(true);
+    expect(find.text('Chapters · 3'), findsOneWidget);
+    expect(find.text('Old curriculum'), findsOneWidget);
+    expect(find.byType(ExamListTile), findsNothing);
+    await tester.tap(find.text('Old curriculum'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<ExamListTile>(find.byType(ExamListTile))
+          .map((t) => t.title),
+      ['Grade 11 Unit 2', 'Grade 12 Unit 1'],
+    );
+
+    // With the hub switch off they are gone, and one grade needs no folding.
+    await pump(false);
+    expect(find.text('Chapters · 1'), findsOneWidget);
+    expect(find.text('Old curriculum'), findsNothing);
+    expect(
+      tester
+          .widgetList<ExamListTile>(find.byType(ExamListTile))
+          .map((t) => t.title),
+      ['Sets'],
+    );
   });
 
   testWidgets('subject screen lists chapters in order with results',

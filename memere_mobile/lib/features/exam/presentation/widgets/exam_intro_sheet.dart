@@ -8,6 +8,7 @@ import '../../domain/entities/mock_exam_entity.dart';
 import '../providers/exam_local_providers.dart';
 import '../providers/exam_providers.dart';
 import '../providers/exam_settings.dart';
+import '../utils/chapter_order.dart';
 import 'exam_download_button.dart';
 
 /// Longest timer a student may pick (the server has the same limit).
@@ -619,7 +620,9 @@ class _CustomizeView extends StatelessWidget {
 /// Why an exam has no old-curriculum switch.
 String _curriculumNote(MockExamEntity exam) {
   if (exam.isChapterExam) {
-    return 'Chapter exams only have new curriculum questions.';
+    return oldChapterName(exam.chapter) != null
+        ? 'Every question is only in the old curriculum.'
+        : 'Chapter exams only have new curriculum questions.';
   }
   if (exam.questionCount > 0 && exam.oldQuestionCount >= exam.questionCount) {
     return 'Every question is only in the old curriculum.';

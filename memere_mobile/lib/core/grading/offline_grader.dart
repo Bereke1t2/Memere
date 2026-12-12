@@ -113,6 +113,7 @@ class OfflineGrader {
               topic: o.question.topic,
               chapter: o.question.chapter,
               sourceYear: o.question.sourceYear,
+              oldChapter: o.question.oldChapter,
               correct: o.correct,
               marksAwarded: o.awarded,
               marksPossible: o.question.points,

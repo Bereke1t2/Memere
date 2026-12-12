@@ -23,9 +23,11 @@ List<ExamSubjectScoreEntity> scoresByGrade(
   final possible = <int?, int>{};
   for (final f in feedback) {
     final chapter = f.chapter?.trim();
-    // A tagged question whose tag names no grade still counts as new.
-    final grade =
-        chapter == null || chapter.isEmpty ? null : (gradeOfUnit(chapter) ?? 0);
+    // A tagged question whose tag names no grade still counts as new. An old
+    // question counts under its old grade when it has one.
+    final grade = chapter == null || chapter.isEmpty
+        ? gradeOfUnit(f.oldChapter)
+        : (gradeOfUnit(chapter) ?? 0);
     earned[grade] = (earned[grade] ?? 0) + f.marksAwarded;
     possible[grade] = (possible[grade] ?? 0) + f.marksPossible;
   }

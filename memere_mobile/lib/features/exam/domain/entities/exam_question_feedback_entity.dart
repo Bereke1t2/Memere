@@ -9,6 +9,7 @@ class ExamQuestionFeedbackEntity {
     this.topic,
     this.chapter,
     this.sourceYear,
+    this.oldChapter,
     required this.correct,
     required this.marksAwarded,
     required this.marksPossible,
@@ -31,6 +32,10 @@ class ExamQuestionFeedbackEntity {
 
   /// On a chapter exam, the exam year (E.C.) the question came from.
   final int? sourceYear;
+
+  /// For a question only in the old curriculum, its old grade and unit, like
+  /// "Grade 12 Unit 1". Null otherwise.
+  final String? oldChapter;
   final bool correct;
   final int marksAwarded;
   final int marksPossible;
