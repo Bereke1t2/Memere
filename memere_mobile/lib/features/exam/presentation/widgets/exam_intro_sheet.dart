@@ -22,14 +22,36 @@ String examTimeLabel(int minutes) {
   return '$minutes min';
 }
 
+/// The recommended time for this sitting: the exam's own time, shrunk in
+/// step with the question count when some questions are left out and the
+/// student wants the time fitted. 0 when the exam has no timer.
+int examRecommendedMinutes(MockExamEntity exam, ExamSettings settings) {
+  if (exam.durationMinutes <= 0) return 0;
+  final count = examQuestionCount(exam, settings);
+  if (settings.fitTime &&
+      exam.questionCount > 0 &&
+      count > 0 &&
+      count < exam.questionCount) {
+    return (exam.durationMinutes * count / exam.questionCount)
+        .round()
+        .clamp(1, maxExamTimerMinutes)
+        .toInt();
+  }
+  return exam.durationMinutes;
+}
+
 /// The timer in minutes for [exam] under [settings]; 0 when there is none.
 int examTimerMinutes(MockExamEntity exam, ExamSettings settings) {
   if (exam.durationMinutes <= 0 || !settings.timed) return 0;
-  return (exam.durationMinutes * settings.timerScale)
+  return (examRecommendedMinutes(exam, settings) * settings.scale)
       .round()
       .clamp(1, maxExamTimerMinutes)
       .toInt();
 }
+
+/// Whether leaving out old questions makes this sitting shorter.
+bool examIsTrimmed(MockExamEntity exam, ExamSettings settings) =>
+    examQuestionCount(exam, settings) < exam.questionCount;
 
 /// How many questions the student will get under [settings].
 int examQuestionCount(MockExamEntity exam, ExamSettings settings) =>
@@ -80,8 +102,12 @@ class _ExamIntroSheetState extends ConsumerState<ExamIntroSheet> {
 
   /// Saved settings may not fit this exam (an exam with no old questions
   /// cannot leave them out).
-  ExamSettings _valid(ExamSettings s) =>
-      examHasOldChoice(widget.exam) ? s : s.copyWith(includeOld: true);
+  ExamSettings _valid(ExamSettings s) {
+    final fitted = s.forKind(chapter: widget.exam.isChapterExam);
+    return examHasOldChoice(widget.exam)
+        ? fitted
+        : fitted.copyWith(includeOld: true);
+  }
 
   void _change(ExamSettings Function(ExamSettings) change) =>
       setState(() => _settings = _valid(change(_settings)));
@@ -120,10 +146,11 @@ class _ExamIntroSheetState extends ConsumerState<ExamIntroSheet> {
                   exam: exam,
                   settings: _settings,
                   onChanged: _change,
+                  // Reset keeps the hub-wide old-curriculum choice.
                   onReset: () => _change(
-                    (_) => ExamSettings.defaultsFor(
+                    (s) => ExamSettings.defaultsFor(
                       chapter: exam.isChapterExam,
-                    ),
+                    ).copyWith(includeOld: widget.initialSettings.includeOld),
                   ),
                   onDone: () => setState(() => _customizing = false),
                 )
@@ -166,11 +193,19 @@ class _IntroView extends ConsumerWidget {
   /// without opening Customize.
   String get _summary {
     final minutes = examTimerMinutes(exam, settings);
+    final preset = settings.timerPreset;
     return [
       settings.isPractice ? 'Practice' : 'Exam mode',
-      minutes > 0 ? 'Timer ${examTimeLabel(minutes)}' : 'No timer',
-      settings.showTopic ? 'Topics shown' : 'Topics hidden',
-      if (!exam.isChapterExam && settings.showUnit) 'Units shown',
+      minutes > 0
+          ? 'Timer ${examTimeLabel(minutes)}'
+              '${preset == TimerPreset.recommended ? '' : ' (${preset.label.toLowerCase()})'}'
+          : 'No timer',
+      if (exam.isChapterExam)
+        settings.showYear ? 'Years shown' : 'Years hidden'
+      else ...[
+        settings.showTopic ? 'Topics shown' : 'Topics hidden',
+        if (settings.showUnit) 'Units shown',
+      ],
       if (examHasOldChoice(exam) && !settings.includeOld) 'New curriculum only',
     ].join(' · ');
   }
@@ -468,25 +503,47 @@ class _CustomizeView extends StatelessWidget {
             ),
           if (settings.timed) ...[
             const SizedBox(height: 6),
-            TimerField(
-              minutes: examTimerMinutes(exam, settings),
-              recommended: exam.durationMinutes,
-              onChanged: (m) => onChanged(
-                (s) => s.copyWith(timerScale: m / exam.durationMinutes),
-              ),
+            _TimerPresets(
+              exam: exam,
+              settings: settings,
+              onPicked: (p) => onChanged((s) => s.copyWith(timerPreset: p)),
             ),
+            if (settings.timerPreset == TimerPreset.custom) ...[
+              const SizedBox(height: 10),
+              TimerField(
+                minutes: examTimerMinutes(exam, settings),
+                recommended: examRecommendedMinutes(exam, settings),
+                onChanged: (m) => onChanged(
+                  (s) => s.copyWith(
+                    timerPreset: TimerPreset.custom,
+                    timerScale: m / examRecommendedMinutes(exam, s),
+                  ),
+                ),
+                onUseRecommended: () => onChanged(
+                  (s) => s.copyWith(timerPreset: TimerPreset.recommended),
+                ),
+              ),
+            ],
           ],
         ],
         const SizedBox(height: 16),
         const _SectionLabel('While answering'),
-        _Toggle(
-          icon: Icons.sell_outlined,
-          title: 'Show topic',
-          subtitle: 'A tag like "Genetics" on each question',
-          value: settings.showTopic,
-          onChanged: (v) => onChanged((s) => s.copyWith(showTopic: v)),
-        ),
-        if (!exam.isChapterExam)
+        if (exam.isChapterExam)
+          _Toggle(
+            icon: Icons.event_outlined,
+            title: 'Show year',
+            subtitle: 'The exam year each question came from, like "2015 E.C."',
+            value: settings.showYear,
+            onChanged: (v) => onChanged((s) => s.copyWith(showYear: v)),
+          )
+        else ...[
+          _Toggle(
+            icon: Icons.sell_outlined,
+            title: 'Show topic',
+            subtitle: 'A tag like "Genetics" on each question',
+            value: settings.showTopic,
+            onChanged: (v) => onChanged((s) => s.copyWith(showTopic: v)),
+          ),
           _Toggle(
             icon: Icons.menu_book_rounded,
             title: 'Show unit',
@@ -494,9 +551,10 @@ class _CustomizeView extends StatelessWidget {
             value: settings.showUnit,
             onChanged: (v) => onChanged((s) => s.copyWith(showUnit: v)),
           ),
+        ],
+        const SizedBox(height: 12),
+        const _SectionLabel('Curriculum'),
         if (examHasOldChoice(exam)) ...[
-          const SizedBox(height: 12),
-          const _SectionLabel('Questions'),
           _Toggle(
             icon: Icons.history_edu_outlined,
             title: 'Include old curriculum',
@@ -505,12 +563,30 @@ class _CustomizeView extends StatelessWidget {
             value: settings.includeOld,
             onChanged: (v) => onChanged((s) => s.copyWith(includeOld: v)),
           ),
+          if (!settings.includeOld && hasTimer)
+            _Toggle(
+              icon: Icons.av_timer_rounded,
+              title: 'Fit time to question count',
+              subtitle: settings.fitTime
+                  ? 'Recommended ${examTimeLabel(examRecommendedMinutes(exam, settings))} '
+                      'for ${examQuestionCount(exam, settings)} questions'
+                  : 'Keep the full ${examTimeLabel(exam.durationMinutes)}',
+              value: settings.fitTime,
+              onChanged: (v) => onChanged((s) => s.copyWith(fitTime: v)),
+            ),
           if (!settings.includeOld)
             const Text(
               "Without them, this sitting won't count for points or the leaderboard.",
               style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
             ),
-        ],
+        ] else
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              _curriculumNote(exam),
+              style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+            ),
+          ),
         const SizedBox(height: 12),
         const _SectionLabel('Offline'),
         const SizedBox(height: 4),
@@ -536,6 +612,122 @@ class _CustomizeView extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Why an exam has no old-curriculum switch.
+String _curriculumNote(MockExamEntity exam) {
+  if (exam.isChapterExam) {
+    return 'Chapter exams only have new curriculum questions.';
+  }
+  if (exam.questionCount > 0 && exam.oldQuestionCount >= exam.questionCount) {
+    return 'Every question is only in the old curriculum.';
+  }
+  return 'Every question is in the new curriculum.';
+}
+
+/// Fast, Recommended, Relaxed and Custom, each with its minutes.
+class _TimerPresets extends StatelessWidget {
+  const _TimerPresets({
+    required this.exam,
+    required this.settings,
+    required this.onPicked,
+  });
+
+  final MockExamEntity exam;
+  final ExamSettings settings;
+  final ValueChanged<TimerPreset> onPicked;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (final p in TimerPreset.values) ...[
+          if (p != TimerPreset.values.first) const SizedBox(width: 8),
+          Expanded(
+            child: _PresetChip(
+              label: p.label,
+              detail: p == TimerPreset.custom
+                  ? 'Type it'
+                  : examTimeLabel(
+                      examTimerMinutes(exam, settings.copyWith(timerPreset: p)),
+                    ),
+              selected: settings.timerPreset == p,
+              onTap: () => onPicked(p),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PresetChip extends StatelessWidget {
+  const _PresetChip({
+    required this.label,
+    required this.detail,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String detail;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected
+            ? AppColors.brandEmerald.withAlpha(26)
+            : AppColors.bgTertiary,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected ? AppColors.brandEmerald : AppColors.borderStrong,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            child: Column(
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: selected
+                          ? AppColors.brandEmerald
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -631,11 +823,16 @@ class TimerField extends StatefulWidget {
     required this.minutes,
     required this.recommended,
     required this.onChanged,
+    this.onUseRecommended,
   });
 
   final int minutes;
   final int recommended;
   final ValueChanged<int> onChanged;
+
+  /// Called by "Use recommended"; without it the field types the
+  /// recommended minutes in itself.
+  final VoidCallback? onUseRecommended;
 
   @override
   State<TimerField> createState() => _TimerFieldState();
@@ -751,7 +948,12 @@ class _TimerFieldState extends State<TimerField> {
                 onPressed: () {
                   _controller.text = '${widget.recommended}';
                   setState(() => _error = null);
-                  widget.onChanged(widget.recommended);
+                  final use = widget.onUseRecommended;
+                  if (use != null) {
+                    use();
+                  } else {
+                    widget.onChanged(widget.recommended);
+                  }
                 },
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.brandEmerald,
@@ -886,6 +1088,7 @@ class _Toggle extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       dense: true,
       activeTrackColor: AppColors.brandEmerald,
+      thumbColor: const WidgetStatePropertyAll(Colors.white),
       secondary: Icon(icon, size: 20, color: AppColors.textSecondary),
       title: Text(
         title,

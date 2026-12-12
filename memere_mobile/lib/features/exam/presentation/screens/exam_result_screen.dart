@@ -11,11 +11,17 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/assessment/review_filter_tabs.dart';
 import '../../domain/entities/exam_subject_score_entity.dart';
 import '../providers/exam_result_provider.dart';
+import '../../../../core/auth/account_gate.dart';
+import '../../../../core/offline/offline_providers.dart';
+import '../../domain/entities/exam_result_entity.dart';
+import '../../domain/entities/mock_exam_entity.dart';
+import '../providers/exam_hub_providers.dart';
 import '../widgets/exam_launcher.dart';
+import '../widgets/exam_result_insights.dart';
+import '../widgets/exam_result_study_card.dart';
 import '../widgets/exam_question_feedback_tile.dart';
 import '../widgets/exam_result_skeleton.dart';
 import '../widgets/exam_score_summary.dart';
-import '../widgets/exam_subject_breakdown.dart';
 
 class ExamResultScreen extends ConsumerStatefulWidget {
   const ExamResultScreen({
@@ -32,6 +38,21 @@ class ExamResultScreen extends ConsumerStatefulWidget {
 class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
   ReviewFilter _filter = ReviewFilter.all;
   bool _isRetaking = false;
+  bool _isRetrying = false;
+
+  Future<void> _retryMissed(ExamResultEntity result, bool chapter) async {
+    if (_isRetrying) return;
+    await retryMissedQuestions(
+      context,
+      ref,
+      examId: result.examId,
+      attemptId: result.attemptId,
+      chapter: chapter,
+      onBusy: (busy) {
+        if (mounted) setState(() => _isRetrying = busy);
+      },
+    );
+  }
 
   Future<void> _handleRetake(String examId) async {
     if (_isRetaking) return;
@@ -120,6 +141,19 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
 
             final correctCount = result.feedback.where((f) => f.correct).length;
             final missedCount = result.feedback.length - correctCount;
+            final byGrade = scoresByGrade(result.feedback);
+            // The hub's exam list gives the recommended pace and the chapter
+            // exams to practice; without it (offline) those parts hide.
+            final hubExams =
+                ref.watch(allHubExamsProvider).valueOrNull ?? const [];
+            MockExamEntity? exam;
+            for (final e in hubExams) {
+              if (e.id == result.examId) exam = e;
+            }
+            // A retry needs the attempt on the server and a signed-in student.
+            final canRetry = missedCount > 0 &&
+                !isLocalAttemptId(result.attemptId) &&
+                !isGuest(ref);
 
             // The index is taken before filtering so a question keeps the
             // number it had in the exam — renumbering a filtered list would stop
@@ -138,6 +172,7 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
                   _SittingNote(
                     practice: result.isPractice,
                     includeOld: result.includeOld,
+                    retry: result.retry,
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -239,11 +274,33 @@ class _ExamResultScreenState extends ConsumerState<ExamResultScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Subject / Topic Breakdown (if available)
-                if (breakdown.isNotEmpty) ...[
-                  ExamSubjectBreakdown(scores: breakdown),
+                // Score by topic or by grade
+                if (breakdown.isNotEmpty || byGrade.isNotEmpty) ...[
+                  ExamBreakdownTabs(byTopic: breakdown, byGrade: byGrade),
                   const SizedBox(height: 16),
                 ],
+
+                // Where to study: weak units, pace, retry of the missed ones
+                ExamStudyCard(
+                  units: [
+                    for (final u in weakestUnits(result.feedback))
+                      WeakUnit(
+                        u,
+                        exam == null
+                            ? null
+                            : chapterExamFor(u.key, exam.subject, hubExams),
+                      ),
+                  ],
+                  missed: missedCount,
+                  pace: examPace(result, exam),
+                  onPractice: (chapterExam) =>
+                      confirmAndStartExam(context, ref, chapterExam),
+                  onRetryMissed: canRetry
+                      ? () => _retryMissed(result, exam?.isChapterExam ?? false)
+                      : null,
+                  retrying: _isRetrying,
+                ),
+                const SizedBox(height: 16),
 
                 // Filter Tabs: All, Correct, Missed
                 ReviewFilterTabs(
@@ -386,15 +443,20 @@ class _ResultErrorState extends StatelessWidget {
 /// Says the result came from practice or a sitting without the old
 /// curriculum, so it does not count for points or the leaderboard.
 class _SittingNote extends StatelessWidget {
-  const _SittingNote({required this.practice, required this.includeOld});
+  const _SittingNote({
+    required this.practice,
+    required this.includeOld,
+    this.retry = false,
+  });
 
   final bool practice;
   final bool includeOld;
+  final bool retry;
 
   @override
   Widget build(BuildContext context) {
     final what = [
-      if (practice) 'Practice',
+      if (retry) 'Retry of missed questions' else if (practice) 'Practice',
       if (!includeOld) 'New curriculum only',
     ].join(' · ');
     return Container(

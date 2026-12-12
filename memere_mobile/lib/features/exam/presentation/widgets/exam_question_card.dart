@@ -17,6 +17,7 @@ class ExamQuestionCard extends StatelessWidget {
     required this.onShortAnswerChanged,
     this.showTopic = true,
     this.showUnit = false,
+    this.showYear = true,
     this.check,
   });
 
@@ -34,9 +35,22 @@ class ExamQuestionCard extends StatelessWidget {
   /// Show the unit line, like "Grade 12 Unit 3: Ecology", when it is known.
   final bool showUnit;
 
+  /// Show the year a chapter exam's question came from, when it is known.
+  final bool showYear;
+
   /// The practice check for this question, once checked. The answer is then
   /// locked and the right one shows, with the explanation.
   final ExamCheckResult? check;
+
+  /// The tag beside the marks: the source year on a chapter exam, else the
+  /// topic. Null shows the question type.
+  String? get _tag {
+    final year = question.sourceYear;
+    if (showYear && year != null) return '$year E.C.';
+    final topic = question.topic?.trim();
+    if (showTopic && topic != null && topic.isNotEmpty) return topic;
+    return null;
+  }
 
   String? get _unit {
     final c = question.chapter?.trim();
@@ -104,9 +118,7 @@ class ExamQuestionCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   // Topic / Type Pill
-                  if (showTopic &&
-                      question.topic != null &&
-                      question.topic!.isNotEmpty)
+                  if (_tag != null)
                     Expanded(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -120,7 +132,7 @@ class ExamQuestionCard extends StatelessWidget {
                           ),
                         ),
                         child: Text(
-                          question.topic!,
+                          _tag!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.labelSmall.copyWith(

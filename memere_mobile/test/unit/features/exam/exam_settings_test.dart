@@ -14,12 +14,44 @@ void main() {
       expect(s.timed, isTrue);
     });
 
-    test('practice shows topic and unit; chapter exams show the topic', () {
+    test('practice shows topic and unit; chapter exams show the year', () {
       final practice =
           ExamSettings.defaultsFor(chapter: false, mode: ExamMode.practice);
       expect(practice.showTopic, isTrue);
       expect(practice.showUnit, isTrue);
-      expect(ExamSettings.defaultsFor(chapter: true).showTopic, isTrue);
+      for (final mode in ExamMode.values) {
+        final chapter = ExamSettings.defaultsFor(chapter: true, mode: mode);
+        expect(chapter.showTopic, isFalse);
+        expect(chapter.showUnit, isFalse);
+        expect(chapter.showYear, isTrue);
+      }
+    });
+
+    test('a chapter exam drops topic and unit from older saves', () {
+      final saved = ExamSettings.fullDefaults
+          .withMode(ExamMode.practice, chapter: false)
+          .forKind(chapter: true);
+      expect(saved.showTopic, isFalse);
+      expect(saved.showUnit, isFalse);
+    });
+
+    test('timer presets scale the recommended time; custom keeps its own', () {
+      final s = ExamSettings.fullDefaults.copyWith(timerScale: 1.2);
+      expect(s.scale, 1);
+      expect(s.copyWith(timerPreset: TimerPreset.fast).scale, 0.75);
+      expect(s.copyWith(timerPreset: TimerPreset.relaxed).scale, 1.5);
+      expect(s.copyWith(timerPreset: TimerPreset.custom).scale, 1.2);
+    });
+
+    test('saves from before presets get the preset their scale matches', () {
+      final fallback = ExamSettings.fullDefaults;
+      expect(
+        ExamSettings.fromJson({'timer_scale': 1.5}, fallback).timerPreset,
+        TimerPreset.relaxed,
+      );
+      final odd = ExamSettings.fromJson({'timer_scale': 1.3}, fallback);
+      expect(odd.timerPreset, TimerPreset.custom);
+      expect(odd.scale, 1.3);
     });
 
     test('switching mode resets what questions show, keeps the rest', () {
@@ -46,22 +78,27 @@ void main() {
     test('round-trips through json', () {
       const s = ExamSettings(
         mode: ExamMode.practice,
-        timerScale: 1.5,
+        timerPreset: TimerPreset.custom,
+        timerScale: 1.4,
         timerOff: true,
         showTopic: true,
         showUnit: true,
+        showYear: false,
         includeOld: false,
+        fitTime: false,
       );
       expect(ExamSettings.fromJson(s.toJson(), ExamSettings.fullDefaults), s);
     });
 
     test('falls back for missing or broken values', () {
       final s = ExamSettings.fromJson(
-        {'timer_scale': -2, 'show_topic': 'yes', 'timer_off': true},
+        {'timer_scale': -2, 'show_year': 'yes', 'timer_off': true},
         ExamSettings.chapterDefaults,
       );
       expect(s.timerScale, 1);
-      expect(s.showTopic, isTrue);
+      expect(s.timerPreset, TimerPreset.recommended);
+      expect(s.showYear, isTrue);
+      expect(s.fitTime, isTrue);
       // A saved exam-mode setting can't turn the timer off.
       expect(s.timed, isTrue);
       expect(
@@ -90,8 +127,21 @@ void main() {
           .withMode(ExamMode.practice, chapter: false)
           .copyWith(timerScale: 2, includeOld: false);
       await store.saveDefaults(mine, chapter: false);
-      expect(await store.defaults(chapter: false), mine);
+      // The old-curriculum choice is hub-wide, not per kind.
+      expect(
+        await store.defaults(chapter: false),
+        mine.copyWith(includeOld: true),
+      );
       expect(await store.defaults(chapter: true), ExamSettings.chapterDefaults);
+    });
+
+    test('the hub-wide old-curriculum choice applies to every exam', () async {
+      final store = ExamSettingsStore();
+      expect(await store.includeOld(), isTrue);
+      await store.setIncludeOld(false);
+      expect(await store.includeOld(), isFalse);
+      expect((await store.defaults(chapter: false)).includeOld, isFalse);
+      expect((await store.defaults(chapter: true)).includeOld, isFalse);
     });
 
     test('remembers settings per attempt and drops the oldest', () async {

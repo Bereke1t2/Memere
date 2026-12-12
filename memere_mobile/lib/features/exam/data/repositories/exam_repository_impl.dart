@@ -75,6 +75,7 @@ class ExamRepositoryImpl implements ExamRepository {
     ExamMode mode = ExamMode.exam,
     bool includeOld = true,
     bool untimed = false,
+    String? retryWrongFrom,
   }) async {
     try {
       final attempt = await _remoteDataSource.startExam(
@@ -83,6 +84,7 @@ class ExamRepositoryImpl implements ExamRepository {
         mode: mode,
         includeOld: includeOld,
         untimed: untimed,
+        retryWrongFrom: retryWrongFrom,
       );
       return Right(attempt);
     } on DioException catch (e) {

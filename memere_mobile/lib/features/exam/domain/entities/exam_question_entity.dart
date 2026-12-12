@@ -16,6 +16,7 @@ class ExamQuestionEntity {
     this.subject,
     this.topic,
     this.chapter,
+    this.sourceYear,
     this.imageUrl,
     required this.answers,
   });
@@ -29,6 +30,9 @@ class ExamQuestionEntity {
 
   /// The unit tag, like "Grade 12 Unit 3: Ecology". Null when untagged.
   final String? chapter;
+
+  /// On a chapter exam, the exam year (E.C.) the question came from.
+  final int? sourceYear;
 
   /// A figure the question refers to, when it has one.
   final String? imageUrl;

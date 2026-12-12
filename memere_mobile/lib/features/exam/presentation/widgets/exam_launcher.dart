@@ -90,6 +90,35 @@ Future<void> startExamNow(
   );
 }
 
+/// Starts a practice sitting over only the questions the student missed in
+/// [attemptId], a graded online attempt of [examId]. It uses the student's
+/// usual settings for that kind of exam, in practice mode.
+Future<void> retryMissedQuestions(
+  BuildContext context,
+  WidgetRef ref, {
+  required String examId,
+  required String attemptId,
+  required bool chapter,
+  ValueChanged<bool>? onBusy,
+}) async {
+  final saved = await _savedDefaults(
+    ref.read(examSettingsStoreProvider),
+    chapter: chapter,
+  );
+  if (!context.mounted) return;
+  await startExamById(
+    context,
+    ref,
+    examId,
+    onBusy: onBusy,
+    // No timer: a retry is for learning, and its size is not known yet.
+    settings: saved
+        .withMode(ExamMode.practice, chapter: chapter)
+        .copyWith(timerOff: true),
+    retryWrongFrom: attemptId,
+  );
+}
+
 Future<ExamSettings> _savedDefaults(
   ExamSettingsStore store, {
   required bool chapter,
@@ -134,12 +163,21 @@ Future<void> startExamById(
   int? durationMinutes,
   ExamSettings? settings,
   bool keepAttemptSettings = false,
+  String? retryWrongFrom,
 }) async {
   onBusy?.call(true);
 
   final downloaded =
       ref.read(downloadStoreProvider).isDownloaded(DownloadType.exam, examId);
   final online = await ref.read(connectivityServiceProvider).isOnline();
+
+  // A retry needs the earlier attempt, which only the server has.
+  if (retryWrongFrom != null && (!online || isGuest(ref))) {
+    if (!context.mounted) return;
+    onBusy?.call(false);
+    _snack(context, 'Go online and sign in to retry the questions you missed.');
+    return;
+  }
 
   if (!online) {
     if (!context.mounted) return;
@@ -172,6 +210,7 @@ Future<void> startExamById(
     mode: settings?.mode ?? ExamMode.exam,
     includeOld: settings?.includeOld ?? true,
     untimed: !(settings?.timed ?? true),
+    retryWrongFrom: retryWrongFrom,
   );
   if (!context.mounted) return;
   onBusy?.call(false);

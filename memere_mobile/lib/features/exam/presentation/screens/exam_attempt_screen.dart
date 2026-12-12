@@ -380,6 +380,7 @@ class _AttemptBody extends ConsumerWidget {
             onShortAnswerChanged: notifier.setShortAnswer,
             showTopic: state.settings.showTopic,
             showUnit: state.settings.showUnit,
+            showYear: state.settings.showYear,
             check: state.attempt.checked[currentQuestion.questionId],
           ),
         ),

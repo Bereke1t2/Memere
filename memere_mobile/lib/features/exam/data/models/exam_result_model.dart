@@ -20,6 +20,8 @@ class ExamResultModel extends ExamResultEntity {
     required super.subjectBreakdown,
     super.mode,
     super.includeOld,
+    super.startedAt,
+    super.retry,
   });
 
   factory ExamResultModel.fromJson(Map<String, dynamic> json) {
@@ -64,6 +66,8 @@ class ExamResultModel extends ExamResultEntity {
       subjectBreakdown: breakdown,
       mode: ExamMode.parse(json['mode']),
       includeOld: json['include_old'] != false,
+      startedAt: examDateValue(json['started_at']),
+      retry: json['retry'] == true,
     );
   }
 
@@ -83,6 +87,8 @@ class ExamResultModel extends ExamResultEntity {
         'submitted_at': submittedAt?.toIso8601String(),
         'mode': mode.wire,
         'include_old': includeOld,
+        'started_at': startedAt?.toIso8601String(),
+        'retry': retry,
         'feedback': feedback
             .whereType<ExamQuestionFeedbackModel>()
             .map((item) => item.toJson())
